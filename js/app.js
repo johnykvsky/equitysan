@@ -1,5 +1,5 @@
 /**
- * Texas Hold'em Calculator - Main Application Logic
+ * Equitysan - Main Application Logic
  */
 
 (function () {

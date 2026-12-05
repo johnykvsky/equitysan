@@ -1,5 +1,5 @@
 /**
- * Shared Test Utilities and Assertions for Texas Hold'em Calculator Tests
+ * Shared Test Utilities and Assertions for Equitysan Tests
  */
 
 const { parseCard } = require('../js/cards');

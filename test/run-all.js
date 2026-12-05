@@ -1,5 +1,5 @@
 /**
- * Master Test Runner for Texas Hold'em Calculator
+ * Master Test Runner for Equitysan
  * Runs all modular test suites and outputs overall results.
  */
 
@@ -10,7 +10,7 @@ const { colors } = require('./helpers');
 const { BOLD, CYAN, GREEN, RED, RESET } = colors;
 
 console.log(`${BOLD}${CYAN}====================================================${RESET}`);
-console.log(`${BOLD}${CYAN}   TEXAS HOLD'EM CALCULATOR - UNIT TEST SUITE      ${RESET}`);
+console.log(`${BOLD}${CYAN}           EQUITYSAN - UNIT TEST SUITE              ${RESET}`);
 console.log(`${BOLD}${CYAN}====================================================${RESET}\n`);
 
 const startTime = Date.now();

@@ -1,6 +1,6 @@
-# ♠ Texas Hold'em Poker Chances & Equity Calculator ♥
+# ♠ Equitysan ♥
 
-A fast, lightweight, and cryptographically secure Texas Hold'em poker odds and equity calculator built with pure vanilla web technologies (zero heavy frameworks or runtime dependencies).
+**Equitysan** is a fast, lightweight, and cryptographically secure Texas Hold'em poker odds and equity calculator built with pure vanilla web technologies (zero heavy frameworks or runtime dependencies).
 
 ---
 
@@ -85,7 +85,7 @@ This application calculates real-time winning odds, tie probabilities, and total
    - Click **Card 1** under "Your Hand".
    - Select the suit (color/icon), then select the rank.
    - Repeat for **Card 2**.
-   - The calculator will immediately calculate and display your **Pre-Flop Equity**.
+   - Equitysan will immediately calculate and display your **Pre-Flop Equity**.
 3. **(Optional) Pick Community Cards**:
    - Click on the **Flop 1, 2, 3**, **Turn**, or **River** slots to add board cards.
    - The street progression panel updates in real-time with $+/-$ changes, and the **Draws & Outs** panel displays your outs and hit percentages.
@@ -191,7 +191,7 @@ Unlike naive calculators (which often suffer from kicker misidentification or ov
 
 ## 🚀 Running Locally
 
-No installation or build step is required. You can run the calculator in any modern web browser.
+No installation or build step is required. You can run Equitysan in any modern web browser.
 
 ---
 
