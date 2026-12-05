@@ -52,7 +52,7 @@ This application calculates real-time winning odds, tie probabilities, and total
    - Calculates the exact number of outs, the probability of hitting on the next street, and the probability of hitting by the River.
 
 6. **Pot Odds & Call / Fold Decision Advisor**:
-   - Enter the current Pot Size ($) and Bet to Call ($).
+   - Enter the current **Pot Size** and **Bet to Call** amounts.
    - Instantly calculates Pot Odds ratio (e.g. `4:1`), Required Equity %, and Net Expected Value (EV).
    - Provides a clear 🟢 **+EV Call** or 🔴 **-EV Fold** recommendation badge.
 
@@ -88,11 +88,11 @@ This application calculates real-time winning odds, tie probabilities, and total
    - Equitysan will immediately calculate and display your **Pre-Flop Equity**.
 3. **(Optional) Pick Community Cards**:
    - Click on the **Flop 1, 2, 3**, **Turn**, or **River** slots to add board cards.
-   - The street progression panel updates in real-time with $+/-$ changes, and the **Draws & Outs** panel displays your outs and hit percentages.
+   - The street progression panel updates in real-time with `+/-` changes, and the **Draws & Outs** panel displays your outs and hit percentages.
 4. **(Optional) Use Pot Odds Advisor**:
-   - Input the **Pot Size ($)** and **Bet to Call ($)** to see if calling is mathematically profitable (+EV) or unprofitable (-EV).
+   - Input the **Pot Size** and **Bet to Call** amounts to see if calling is mathematically profitable (+EV) or unprofitable (-EV).
 5. **(Optional) Pick Opponent Cards**:
-   - By default, opponents hold random unknown cards. Click any opponent's card slot to assign specific cards if you want to test against known holdings (e.g., $AA$ vs $KK$).
+   - By default, opponents hold random unknown cards. Click any opponent's card slot to assign specific cards if you want to test against known holdings (e.g., `AA` vs `KK`).
 6. **(Optional) Share Hand**:
    - Click **📋 Share Hand** to copy a direct URL to this exact hand scenario.
 7. **Toggle Theme**:
@@ -109,12 +109,15 @@ This application calculates real-time winning odds, tie probabilities, and total
 * **Tie %**: The percentage of simulated runouts where your hand tied for the best score (split pot).
 * **Loss %**: The percentage of simulated runouts where at least one opponent had a higher hand.
 * **Equity %**: Your expected share of the pot:
-  $$\text{Equity} = \text{Win } \% + \frac{\text{Tie } \%}{\text{Number of Tied Players}}$$
+
+  ```text
+  Equity = Win % + (Tie % / Number of Tied Players)
+  ```
 
 ### Street Progression Deltas
-* **$\text{Green } (+X.X\%)$**: Your equity increased on this street (e.g., you flopped a set, two pair, or a strong draw).
-* **$\text{Red } (-X.X\%)$**: Your equity decreased (e.g., the board ran out coordinated cards that favor opponent ranges).
-* **$\text{Neutral}$**: Baseline pre-flop equity or no significant change.
+* **Green (`+X.X%`)**: Your equity increased on this street (e.g., you flopped a set, two pair, or a strong draw).
+* **Red (`-X.X%`)**: Your equity decreased (e.g., the board ran out coordinated cards that favor opponent ranges).
+* **Neutral**: Baseline pre-flop equity or no significant change.
 
 ---
 
@@ -123,24 +126,33 @@ This application calculates real-time winning odds, tie probabilities, and total
 The simulation iterations are fixed at **5,000 plays** because it represents the optimal statistical and computational sweet spot for interactive poker calculators:
 
 ### 1. Statistical Precision & Confidence Intervals
-In a Monte Carlo simulation of a Bernoulli trial (win/loss), the **Standard Error ($\text{SE}$)** of the estimated proportion $p$ is:
-$$\text{SE} = \sqrt{\frac{p(1 - p)}{N}}$$
+In a Monte Carlo simulation of a Bernoulli trial (win/loss), the **Standard Error (SE)** of the estimated proportion `p` is:
 
-The maximum variance occurs when $p = 0.5$ (a 50/50 coin flip):
-$$\text{SE}_{\text{max}} = \sqrt{\frac{0.5 \times 0.5}{5000}} = \sqrt{\frac{0.25}{5000}} \approx 0.00707 \quad (\approx 0.71\%)$$
+```text
+SE = sqrt(p * (1 - p) / N)
+```
 
-Applying the standard **95% confidence interval** ($Z \approx 1.96$):
-$$\text{Margin of Error} = \pm 1.96 \times 0.71\% \approx \pm 1.39\%$$
+The maximum variance occurs when `p = 0.5` (a 50/50 coin flip):
 
-* **At 5,000 plays**: The calculated equity is guaranteed to be within **$\approx \pm 1.4\%$** of the true mathematical value in 95 out of 100 trials.
-* For poker decision-making (pot odds, fold equity, pre-flop and post-flop ranges), an accuracy of $\pm 1.4\%$ is more than sufficient.
+```text
+SE_max = sqrt((0.5 * 0.5) / 5000) = sqrt(0.25 / 5000) ≈ 0.00707 (≈ 0.71%)
+```
+
+Applying the standard **95% confidence interval** (`Z ≈ 1.96`):
+
+```text
+Margin of Error = ± 1.96 * 0.71% ≈ ± 1.39%
+```
+
+* **At 5,000 plays**: The calculated equity is guaranteed to be within **≈ ±1.4%** of the true mathematical value in 95 out of 100 trials.
+* For poker decision-making (pot odds, fold equity, pre-flop and post-flop ranges), an accuracy of ±1.4% is more than sufficient.
 
 ### 2. Diminishing Returns of Higher Iterations
-To halve the margin of error (from $\pm 1.4\%$ to $\pm 0.7\%$), the sample size must be quadrupled ($4 \times 5{,}000 = 20{,}000$ iterations).
+To halve the margin of error (from ±1.4% to ±0.7%), the sample size must be quadrupled (`4 × 5,000 = 20,000` iterations).
 * Increasing to 20,000 or 50,000 iterations provides only marginal visible precision (sub-1% differences), but quadruples CPU cycles, battery consumption on mobile devices, and risks UI stutter.
 
 ### 3. Real-Time Performance & Responsiveness
-* At 5,000 iterations with up to 10 players, our hand evaluator performs **50,000 hand comparisons in $\approx 50\text{--}90\text{ ms}$** in modern JavaScript engines.
+* At 5,000 iterations with up to 10 players, our hand evaluator performs **50,000 hand comparisons in ~50–90 ms** in modern JavaScript engines.
 * This allows calculations to feel instantaneous upon card selection without requiring the user to wait or click an extra "run" button.
 
 ### 4. Industry Standard
@@ -155,7 +167,10 @@ Unlike naive calculators (which often suffer from kicker misidentification or ov
 - **Full Kicker Resolution**: Correctly tracks all 5 cards in every made hand. Lower pairs with high kickers (e.g., Pair of 2s with Ace kicker) never beat higher pairs (e.g., Pair of 10s).
 - **Two Pair & Full House Accuracy**: Reliably distinguishes between top pair, bottom pair, trips, and kickers regardless of card sorting order.
 - **Bitwise Scoring**: Compares hands using 24-bit comparable integer scores:
-  $$\text{Score} = (\text{Category} \ll 20) \mid (K_1 \ll 16) \mid (K_2 \ll 12) \mid (K_3 \ll 8) \mid (K_4 \ll 4) \mid K_5$$
+
+  ```text
+  Score = (Category << 20) | (K1 << 16) | (K2 << 12) | (K3 << 8) | (K4 << 4) | K5
+  ```
 
 ### Cryptographic Shuffling
 - Uses `crypto.getRandomValues()` instead of standard pseudo-random `Math.random()`.
