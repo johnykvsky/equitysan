@@ -127,7 +127,58 @@
         suite.assertEqual(gapHash, '#hero=As,Kd&board=,,,Kh', 'Turn without flop keeps its position in the link');
         suite.assertEqual(parseShareHash(gapHash).boardCards.turn[0], id('Kh'), 'Turn without flop round-trips to the turn slot');
 
-        suite.assertEqual(buildShareHash({ ...shareState, heroCards: [null, null] }), '', 'No hero cards: empty hash');
+        const noCards = { ...shareState, heroCards: [null, null], boardCards: emptyBoard(), opponentCards: [[null, null], [null, null], [null, null]] };
+        suite.assertEqual(buildShareHash(noCards), '', 'No cards anywhere: empty hash (even with players/pot set)');
+
+        // Every combination of who has cards must survive a round trip
+        const roundTrip = (state, label) => {
+            const back = parseShareHash(buildShareHash(state));
+            const seats = state.numPlayers - 1;
+            const expectedOpps = Array.from({ length: seats }, (_, i) => state.opponentCards[i] || [null, null]);
+            suite.assertEqual(back.numPlayers, state.numPlayers, `${label}: player count`);
+            suite.assertEqual(JSON.stringify(back.heroCards), JSON.stringify(state.heroCards), `${label}: hero cards`);
+            suite.assertEqual(JSON.stringify(back.boardCards), JSON.stringify(state.boardCards), `${label}: board cards`);
+            suite.assertEqual(JSON.stringify(back.opponentCards), JSON.stringify(expectedOpps), `${label}: every opponent seat`);
+            suite.assertEqual(back.rejected.length, 0, `${label}: nothing rejected`);
+        };
+        const seatsWith = (numPlayers, hands) => Array.from({ length: numPlayers - 1 }, (_, i) => hands[i] || [null, null]);
+
+        // 7 players: Hero + 3 opponents with cards (one full, two half-filled, incl. the last seat), 3 random seats
+        const sevenPlayers = {
+            heroCards: parseHand(['As', 'Kd']),
+            boardCards: board({ flop: ['9s', '7c', '2d'], turn: 'Th', river: '3c' }),
+            opponentCards: seatsWith(7, { 0: parseHand(['Qh', 'Qc']), 2: [id('5s'), null], 5: [null, id('Jd')] }),
+            numPlayers: 7, exclusions: { flop: false, turn: false, river: true }, pot: '100', call: '25'
+        };
+        const sevenHash = buildShareHash(sevenPlayers);
+        suite.assertEqual(sevenHash, '#hero=As,Kd&board=9s,7c,2d,10h,3c&opp0=Qh,Qc&opp2=5s,&opp5=,Jd&p=7&ex=river&pot=100&call=25',
+            '7 players, Hero + 3 opponents: hash lists only seats with cards, plus p=7');
+        roundTrip(sevenPlayers, '7 players, Hero + 3 opponents');
+        const sevenBack = parseShareHash(sevenHash);
+        suite.assertEqual(sevenBack.opponentCards.length, 6, '7 players: 6 opponent seats restored (random seats stay random)');
+        suite.assertEqual(JSON.stringify(sevenBack.exclusions), JSON.stringify(sevenPlayers.exclusions), '7 players: exclusions restored');
+        suite.assertEqual(sevenBack.pot + '/' + sevenBack.call, '100/25', '7 players: pot and call restored');
+
+        roundTrip({ ...sevenPlayers, numPlayers: 6, opponentCards: seatsWith(6, { 4: parseHand(['Qh', 'Qc']) }) },
+            '6 players (default, no p=), last seat');
+        suite.assertEqual(buildShareHash({ ...sevenPlayers, numPlayers: 6, opponentCards: seatsWith(6, {}) }).includes('p='), false,
+            'Default 6 players: p= left out');
+        roundTrip({ ...sevenPlayers, numPlayers: 10, opponentCards: seatsWith(10, { 0: parseHand(['Qh', 'Qc']), 8: parseHand(['4d', '4c']) }) },
+            '10 players, first and last seat');
+        roundTrip({ ...sevenPlayers, numPlayers: 2, opponentCards: seatsWith(2, { 0: parseHand(['Qh', 'Qc']) }) }, 'Heads-up');
+        roundTrip({ ...sevenPlayers, heroCards: [id('As'), null] }, 'Hero with only card 1');
+        roundTrip({ ...sevenPlayers, heroCards: [null, id('Kd')] }, 'Hero with only card 2');
+        roundTrip({ ...sevenPlayers, heroCards: [null, null] }, 'No hero cards, board and opponents set');
+        roundTrip({ ...sevenPlayers, heroCards: [null, null], boardCards: emptyBoard(), opponentCards: seatsWith(7, { 3: parseHand(['Qh', 'Qc']) }) },
+            'Only one opponent has cards');
+
+        // Seats the table does not have (e.g. after editing p= by hand)
+        const extraSeat = parseShareHash('#hero=As,Kd&p=3&opp1=Qh,Qc&opp5=7c,2d');
+        suite.assertEqual(extraSeat.opponentCards.length, 2, 'p=3: 2 opponent seats');
+        suite.assertEqual(JSON.stringify(extraSeat.opponentCards[1]), JSON.stringify(parseHand(['Qh', 'Qc'])), 'p=3: last real seat kept');
+        suite.assertEqual(extraSeat.rejected.join(), '7c,2d', 'Cards for a seat beyond the player count are reported');
+        suite.assertEqual(buildShareHash({ ...sevenPlayers, numPlayers: 3 }).includes('opp5'), false,
+            'Seats beyond the player count are never written into a link');
 
         const legacy = parseShareHash('#hero=As,Kd&board=9s,7c,2d');
         suite.assertEqual(legacy.boardCards.flop[2], id('2d'), 'Links in the old format still load');

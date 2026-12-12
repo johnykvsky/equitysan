@@ -72,7 +72,8 @@ This application calculates real-time winning odds, tie probabilities, and total
 9. **Shareable Hand URLs**:
    - Encodes table setups into the URL hash (`#hero=...&board=...&opp0=...&p=...&ex=...&pot=...&call=...`).
    - One-click **📋 Share Hand** button copies the exact hand link to your clipboard with a confirmation toast.
-   - Opening or editing a link replaces the whole table. Unreadable or duplicate cards in a link are ignored and listed in a warning.
+   - The link keeps every card at the table: your hand, the board and each opponent seat (including half-filled hands), plus the player count. Seats without cards stay random.
+   - Opening or editing a link replaces the whole table. Unreadable or duplicate cards, and cards for seats beyond the player count, are ignored and listed in a warning.
 
 10. **Hand Probability Distribution**:
    - Breakdown of Hero's probability of finishing with each hand type: Royal Flush, Straight Flush, Four of a Kind, Full House, Flush, Straight, Three of a Kind, Two Pair, One Pair, or High Card.
@@ -264,7 +265,7 @@ Equitysan uses [semantic versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
 ## 🧪 Running Unit Tests
 
-The test suite covers 320 test cases across modular test files in the `test/` directory, including edge cases where naive poker calculators typically fail. You can run them in multiple ways:
+The test suite covers 369 test cases across modular test files in the `test/` directory, including edge cases where naive poker calculators typically fail. You can run them in multiple ways:
 
 ### 1. In Any Web Browser (Zero Installation / No Node.js Required)
 - Simply open [**`test/index.html`**](test/index.html) in your browser.
@@ -273,14 +274,14 @@ The test suite covers 320 test cases across modular test files in the `test/` di
 
 ### 2. From the Terminal with Node.js
 ```bash
-# Run all 320 tests:
+# Run all 369 tests:
 node test/run-all.js
 
 # Run individual test suites:
 node test/evaluator.test.js      # 44 tests: Hand hierarchy, kicker disambiguation, 7-card boards
 node test/outs.test.js           # 50 tests: Flush/straight draws, overcards, outs probabilities
 node test/simulator.test.js      # 63 tests: Exact math, split pots & Monte Carlo accuracy
-node test/tableLogic.test.js     # 95 tests: Board assembly, exclusions, hero swap, card slots, share links, pot odds, RNG uniformity
+node test/tableLogic.test.js     # 144 tests: Board assembly, exclusions, hero swap, card slots, share links, pot odds, RNG uniformity
 node test/simController.test.js  # 33 tests: Worker lifecycle, stale results, cancellation, fallback
 node test/scripts.test.js        # 35 tests: Page & worker scripts in a shared global scope
 ```
@@ -313,6 +314,6 @@ The suites above test the engine and logic but never open the page. These checks
 4. **Outs & Draw Detection** (`test/outs.test.js`): Tests Flush draws, Nut Flush draws, OESD (8 outs), Gutshots (4 outs), Double Gutshots (8 outs), Overcards (3 & 6 outs), Set mining (2 outs), and street hit odds.
 5. **Exact Combinatorial Enumeration** (`test/simulator.test.js`): Tests exact runouts (flop with known hands, 44 combinations on turn, 45,540 showdowns on the turn vs a random hand, 990 combinations on river) against an independent brute-force reference, plus multi-way split pots (1/N equity shares).
 6. **Monte Carlo Simulation Accuracy** (`test/simulator.test.js`): Validates Heads-Up AA vs KK (exact 82.36% win rate), 10-player Full Ring AA (~31-32%), AKs vs QQ coin flips, burn cards toggle consistency, and agreement with exact brute-force equity within 4 standard errors.
-7. **Table Logic & Randomness** (`test/tableLogic.test.js`): Unfinished streets, street exclusions (order rules and checkbox states), hero/opponent swap, simulation planning, card slot IDs, share-link round trips and duplicate rejection, pot odds (including drawing dead), chi-square uniformity of the RNG and shuffle, and the app version format.
+7. **Table Logic & Randomness** (`test/tableLogic.test.js`): Unfinished streets, street exclusions (order rules and checkbox states), hero/opponent swap, simulation planning, card slot IDs, share-link round trips for every player count and seat layout (half-filled hands, no Hero cards), duplicate and extra-seat rejection, pot odds (including drawing dead), chi-square uniformity of the RNG and shuffle, and the app version format.
 8. **Simulation Controller** (`test/simController.test.js`): With a fake worker: results from outdated runs are dropped, busy workers are replaced, cancellation, worker crashes fall back to the main thread.
 9. **Browser Script Loading** (`test/scripts.test.js`): Loads the page's and the worker's scripts into one shared global scope (as browsers do) to catch load-order and redeclaration errors, runs the worker message protocol, and checks every test file is wired into `run-all.js` and the dashboard.

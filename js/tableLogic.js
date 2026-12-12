@@ -144,15 +144,18 @@ function planSimulations({ heroCards, boardCards, opponentCards, numPlayers, bur
 
 /**
  * Builds the share-link hash ("#hero=As,Kd&board=...") for a table state.
- * Returns '' when Hero has no cards at all.
+ * Every card at the table is kept, including half-filled hands. Returns '' when no card is set.
  */
 function buildShareHash({ heroCards, boardCards, opponentCards, numPlayers, exclusions, pot, call }) {
-    if (heroCards[0] === null && heroCards[1] === null) return '';
+    const seats = opponentCards.slice(0, numPlayers - 1);
+    const anyCard = (cards) => cards.some(c => c !== null);
+    const hasCards = anyCard(heroCards) || anyCard([...boardCards.flop, ...boardCards.turn, ...boardCards.river]) ||
+        seats.some(anyCard);
+    if (!hasCards) return '';
 
+    const code = (c) => (c === null ? '' : cardToCode(c));
     const parts = [];
-    if (heroCards[0] !== null && heroCards[1] !== null) {
-        parts.push(`hero=${cardToCode(heroCards[0])},${cardToCode(heroCards[1])}`);
-    }
+    if (anyCard(heroCards)) parts.push(`hero=${code(heroCards[0])},${code(heroCards[1])}`);
 
     // Board is positional (flop1,flop2,flop3,turn,river) so gaps survive a round trip
     const slots = [...boardCards.flop, boardCards.turn[0], boardCards.river[0]];
@@ -162,12 +165,8 @@ function buildShareHash({ heroCards, boardCards, opponentCards, numPlayers, excl
         parts.push(`board=${slots.slice(0, last + 1).map(c => (c === null ? '' : cardToCode(c))).join(',')}`);
     }
 
-    opponentCards.slice(0, numPlayers - 1).forEach((opp, i) => {
-        if (opp[0] !== null || opp[1] !== null) {
-            const c1 = opp[0] !== null ? cardToCode(opp[0]) : '';
-            const c2 = opp[1] !== null ? cardToCode(opp[1]) : '';
-            parts.push(`opp${i}=${c1},${c2}`);
-        }
+    seats.forEach((opp, i) => {
+        if (opp[0] !== null || opp[1] !== null) parts.push(`opp${i}=${code(opp[0])},${code(opp[1])}`);
     });
 
     if (numPlayers !== DEFAULT_NUM_PLAYERS) parts.push(`p=${numPlayers}`);
@@ -230,6 +229,14 @@ function parseShareHash(hash) {
             opponentCards.push([take(codes[0]), take(codes[1])]);
         } else {
             opponentCards.push([null, null]);
+        }
+    }
+
+    // Cards for seats the table does not have are reported, not silently dropped
+    for (const [key, value] of params) {
+        const match = /^opp(\d+)$/.exec(key);
+        if (match && Number(match[1]) >= numPlayers - 1) {
+            value.split(',').filter(code => code !== '').forEach(code => rejected.push(code));
         }
     }
 

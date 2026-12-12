@@ -121,6 +121,57 @@ export async function appScenarios(b, mode) {
     check(s.hash.includes('opp1=7c,2d') && s.desc.includes('Aces'), 'Make Hero: opponent hand becomes Hero, Hero hand goes to that seat', [s.hash, s.desc]);
     check(parseFloat(s.equity) > 60, 'Make Hero: equity recalculated for the new Hero', s.equity);
 
+    // 10. Share Hand round trip built by clicks: 7 players, Hero + 3 opponents (full and half hands), full board
+    await load('');
+    const SUIT = { s: 0, h: 1, d: 2, c: 3 };
+    const pickCard = async (slotId, code) => {
+        await evaluate(`document.getElementById('${slotId}').click(); true`);
+        await evaluate(`document.querySelector('.suit-btn[data-suit="${SUIT[code.slice(-1)]}"]').click(); true`);
+        await evaluate(`[...document.querySelectorAll('#rankPickerGrid .rank-card-btn')].find(b => b.querySelector('.rank-symbol').textContent.trim() === '${code.slice(0, -1)}').click(); true`);
+    };
+    // Every slot on the table -> card shown in it ('' when empty)
+    const tableCards = `Object.fromEntries([...document.querySelectorAll('.card-slot[data-slot]')].map(el =>
+        [el.dataset.slot, el.classList.contains('has-card') ? el.querySelector('.card-rank').textContent.trim() + el.querySelector('.card-suit').textContent.trim() : '']))`;
+    await evaluate(`(() => { const s = document.getElementById('numPlayers'); s.value = '7'; s.dispatchEvent(new Event('change')); return true; })()`);
+    const picks = {
+        'hero-0': 'As', 'hero-1': 'Kd', 'flop-0': '9s', 'flop-1': '7c', 'flop-2': '2d', 'turn-0': '10h', 'river-0': '3c',
+        'opp-0-0': 'Qh', 'opp-0-1': 'Qc', 'opp-2-0': '5s', 'opp-5-1': 'Jd'
+    };
+    for (const [slotId, code] of Object.entries(picks)) await pickCard(slotId, code);
+    await evaluate(`document.getElementById('excludeRiver').click(); true`);
+    await waitFor(idle);
+    const before = await evaluate(tableCards);
+    check(Object.keys(before).length === 7 + 12 && Object.values(before).filter(Boolean).length === 11,
+        'Share setup: 7 players = 6 opponent seats, 11 cards placed by clicks', before);
+    await evaluate(`document.getElementById('shareBtn').click(); true`);
+    const sharedUrl = await evaluate(`document.getElementById('shareUrlInput').value`);
+    await evaluate(`document.getElementById('closeShareModalBtn').click(); true`);
+    check(sharedUrl.includes('p=7') && sharedUrl.includes('opp0=Qh,Qc') && sharedUrl.includes('opp2=5s,') && sharedUrl.includes('opp5=,Jd'),
+        'Share: link has the player count and every opponent card', sharedUrl);
+
+    await load(sharedUrl.slice(sharedUrl.indexOf('#')));   // fresh page from the shared link
+    await waitFor(idle);
+    const after = await evaluate(tableCards);
+    check(JSON.stringify(after) === JSON.stringify(before), 'Shared link: every card back in the same slot for every player', { before, after });
+    s = await evaluate(snapshot);
+    check(s.players === '7' && await evaluate(`document.querySelectorAll('.opponent-card-box').length`) === 6,
+        'Shared link: 7 players with 6 opponent seats', s.players);
+    check(await evaluate(`document.getElementById('excludeRiver').checked`), 'Shared link: River exclusion restored');
+    check(await evaluate(`['opp-box-1','opp-box-3','opp-box-4'].every(b => document.querySelector('#' + b + ' .opp-status').textContent.trim() === 'Random Hand')`),
+        'Shared link: opponents without cards stay random');
+    check(await evaluate(`location.hash`) === sharedUrl.slice(sharedUrl.indexOf('#')), 'Shared link: hash unchanged after recalculating');
+
+    // 11. A link without Hero cards still keeps the board and opponent cards
+    await load('#board=9s,7c,2d&opp3=Qh,Qc&p=8');
+    await sleep(200);
+    const noHero = await evaluate(tableCards);
+    check(noHero['flop-2'] === '2♦' && noHero['opp-3-1'] === 'Q♣' && await evaluate(`document.getElementById('numPlayers').value`) === '8',
+        'Link without Hero cards: board, opponent cards and players restored', noHero);
+    await pickCard('hero-0', 'As');
+    await sleep(100);
+    check((await evaluate('location.hash')).startsWith('#hero=As,&board=9s,7c,2d&opp3=Qh,Qc&p=8'),
+        'Half-filled Hero hand is kept in the link', await evaluate('location.hash'));
+
     // 7. Card picker, share modal and reset, driven by clicks
     await load('');
     const click = (sel) => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; el.click(); return true; })()`);

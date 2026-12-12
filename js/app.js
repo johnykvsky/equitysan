@@ -197,7 +197,7 @@
         updateOpponentsCount();
 
         if (parsed.rejected.length > 0) {
-            showToast(`⚠️ Ignored invalid or duplicate cards in link: ${parsed.rejected.join(', ')}`);
+            showToast(`⚠️ Ignored invalid, duplicate or extra-seat cards in link: ${parsed.rejected.join(', ')}`);
         }
 
         if (state.heroCards[0] !== null && state.heroCards[1] !== null) {
