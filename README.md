@@ -2,7 +2,7 @@
 
 **Equitysan** is a fast, lightweight, and cryptographically secure Texas Hold'em poker odds and equity calculator built with pure vanilla web technologies (zero heavy frameworks or runtime dependencies).
 
-**Current version: 0.1.1** (shown in the page header).
+**Current version: 0.1.2** (shown in the page header).
 
 ---
 
@@ -45,6 +45,7 @@ This application calculates real-time winning odds, tie probabilities, and total
 3. **Configurable Player Count & Optional Hand-Picking**:
    - Set table size from **2 to 10 players**.
    - Opponents can be left as **Random / Unknown Hands** (default) or you can click on any opponent seat to assign specific hole cards.
+   - **⇄ Make Hero**: swap hands with any opponent whose cards are set, to see the same hand from their seat.
 
 4. **Burn Cards (Realism Toggle)**:
    - Mirrors casino deal order by discarding (burning) 1 card before the Flop, 1 before the Turn, and 1 before the River (enabled by default with a toggle).
@@ -69,7 +70,7 @@ This application calculates real-time winning odds, tie probabilities, and total
    - Displays an `Exact Math` indicator and the exact number of runouts evaluated.
 
 9. **Shareable Hand URLs**:
-   - Encodes table setups into the URL hash (`#hero=...&board=...&p=...&pot=...&call=...`).
+   - Encodes table setups into the URL hash (`#hero=...&board=...&opp0=...&p=...&ex=...&pot=...&call=...`).
    - One-click **📋 Share Hand** button copies the exact hand link to your clipboard with a confirmation toast.
    - Opening or editing a link replaces the whole table. Unreadable or duplicate cards in a link are ignored and listed in a warning.
 
@@ -79,7 +80,11 @@ This application calculates real-time winning odds, tie probabilities, and total
 11. **Zero Heavy Dependencies**:
     - Built entirely with vanilla HTML5, modern CSS3, and ES6+ JavaScript. No Angular, React, Vue, or heavy node modules required.
 
-12. **Dual Theme Support (Dark & Light Mode)**:
+12. **Exclude Streets ("What Was It Before?")**:
+    - Tick **Exclude** under the River, Turn or Flop to recalculate as if that street had not been dealt, without removing the cards from the table.
+    - Streets come off in reverse deal order (River, then Turn, then Flop), exactly as if you had removed the cards yourself.
+
+13. **Dual Theme Support (Dark & Light Mode)**:
     - One-click theme toggle in the topbar (`Light` / `Dark`) with automatic persistence via `localStorage`.
     - **Dark Theme (Default)**: Authentic casino emerald green felt table, dark `#18202c` card panels, deep felt-green simulation button, and gold accents.
     - **Light Theme**: Modern tournament ice-slate blue felt table, crisp white panels, vibrant royal blue simulation button, and high-contrast slate typography.
@@ -103,12 +108,16 @@ This application calculates real-time winning odds, tie probabilities, and total
    - Input the **Pot Size** and **Bet to Call** amounts to see if calling is mathematically profitable (+EV) or unprofitable (-EV).
 5. **(Optional) Pick Opponent Cards**:
    - By default, opponents hold random unknown cards. Click any opponent's card slot to assign specific cards if you want to test against known holdings (e.g., `AA` vs `KK`).
-6. **(Optional) Share Hand**:
+   - Once an opponent has both cards, click **⇄ Make Hero** on that seat to swap hands: the opponent's cards become yours and your cards go to that seat, so you can see the hand from their side.
+6. **(Optional) Exclude Streets**:
+   - Tick **Exclude** under the River, Turn or Flop to calculate as if that street had not been dealt yet. The cards stay on the table (dimmed) and go back into the deck for the calculation.
+   - Streets come off in reverse deal order: exclude the River first, then the Turn, then the Flop (a street with no cards can be skipped). Excluding a street also excludes every later street. The exclusion is saved in the share link (`ex=river|turn|flop`).
+7. **(Optional) Share Hand**:
    - Click **📋 Share Hand** to copy a direct URL to this exact hand scenario.
-7. **Toggle Theme**:
+8. **Toggle Theme**:
    - Click the **Light / Dark** button in the topbar at any time to switch themes. Your preference is automatically saved.
-8. **Reset Table**:
-   - Click **↺ Reset Table** at any time to clear all cards and reset inputs.
+9. **Reset Table**:
+   - Click **↺ Reset Table** at any time to clear all cards, exclusions and inputs.
 
 ---
 
@@ -205,7 +214,7 @@ Unlike naive calculators (which often suffer from kicker misidentification or ov
 │   ├── random.js       # Cryptographically secure RNG & Fisher-Yates shuffle
 │   ├── simulator.js    # Monte Carlo simulation & exact enumeration engine
 │   ├── slots.js        # Card slot IDs (hero-0, flop-2, opp-3-1 ...): parsing, labels, get/set
-│   ├── tableLogic.js   # DOM-free logic: board assembly, simulation planning, share links, pot odds
+│   ├── tableLogic.js   # DOM-free logic: board assembly, street exclusions, hero swap, simulation planning, share links, pot odds
 │   ├── simController.js # Runs simulation jobs in the Web Worker (or main thread); drops stale results
 │   ├── worker.js       # Web Worker entry point
 │   ├── ui/
@@ -224,7 +233,7 @@ Unlike naive calculators (which often suffer from kicker misidentification or ov
     ├── evaluator.test.js    # Hand categories, kickers, disambiguation & 7-card combinations
     ├── outs.test.js         # Draw recognition (Flush, OESD, Gutshots, Sets, Overcards)
     ├── simulator.test.js    # Exact math & Monte Carlo accuracy vs a brute-force reference
-    ├── tableLogic.test.js   # Board assembly, card slots, share links, pot odds, RNG uniformity
+    ├── tableLogic.test.js   # Board assembly, exclusions, hero swap, card slots, share links, pot odds, RNG
     ├── simController.test.js # Worker lifecycle, stale results, cancellation, fallback
     ├── scripts.test.js      # Loads the page & worker scripts as a browser does (Node only)
     ├── ui/                  # Browser UI checks in headless Firefox (node test/ui/run.mjs)
@@ -245,7 +254,7 @@ Serving the folder over HTTP (e.g. `python3 -m http.server`) lets calculations r
 
 ## 🏷️ Versioning
 
-Equitysan uses [semantic versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`). The current version is **0.1.1**.
+Equitysan uses [semantic versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`). The current version is **0.1.2**.
 
 - The version is defined once, in [`js/version.js`](js/version.js) (`APP_VERSION`), and shown as a badge in the page header.
 - Bump **PATCH** for bug fixes (`0.1.1` → `0.1.2`), **MINOR** for new features (`0.1.1` → `0.2.0`), and **MAJOR** for breaking changes, such as share links that no longer load.
@@ -255,7 +264,7 @@ Equitysan uses [semantic versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
 ## 🧪 Running Unit Tests
 
-The test suite covers 300 test cases across modular test files in the `test/` directory, including edge cases where naive poker calculators typically fail. You can run them in multiple ways:
+The test suite covers 320 test cases across modular test files in the `test/` directory, including edge cases where naive poker calculators typically fail. You can run them in multiple ways:
 
 ### 1. In Any Web Browser (Zero Installation / No Node.js Required)
 - Simply open [**`test/index.html`**](test/index.html) in your browser.
@@ -264,14 +273,14 @@ The test suite covers 300 test cases across modular test files in the `test/` di
 
 ### 2. From the Terminal with Node.js
 ```bash
-# Run all 300 tests:
+# Run all 320 tests:
 node test/run-all.js
 
 # Run individual test suites:
 node test/evaluator.test.js      # 44 tests: Hand hierarchy, kicker disambiguation, 7-card boards
 node test/outs.test.js           # 50 tests: Flush/straight draws, overcards, outs probabilities
 node test/simulator.test.js      # 63 tests: Exact math, split pots & Monte Carlo accuracy
-node test/tableLogic.test.js     # 75 tests: Board assembly, card slots, share links, pot odds, RNG uniformity
+node test/tableLogic.test.js     # 95 tests: Board assembly, exclusions, hero swap, card slots, share links, pot odds, RNG uniformity
 node test/simController.test.js  # 33 tests: Worker lifecycle, stale results, cancellation, fallback
 node test/scripts.test.js        # 35 tests: Page & worker scripts in a shared global scope
 ```
@@ -290,7 +299,7 @@ deno run --allow-read test/run-all.js
 ```bash
 node test/ui/run.mjs
 ```
-The suites above test the engine and logic but never open the page. These checks serve the repository locally and drive the real `index.html` in headless Firefox: card picking, shared links, the street timeline, outs and pot-odds panels, the share popup, reset, and URL hash changes. They run once with the Web Worker and once with the main-thread fallback, then confirm every suite on `test/index.html` passes, and fail on any JavaScript error in the console.
+The suites above test the engine and logic but never open the page. These checks serve the repository locally and drive the real `index.html` in headless Firefox: card picking, shared links, the street timeline, outs and pot-odds panels, excluding streets, Make Hero, the share popup, reset, and URL hash changes. They run once with the Web Worker and once with the main-thread fallback, then confirm every suite on `test/index.html` passes, and fail on any JavaScript error in the console.
 
 - Needs Node.js 22+ and Firefox (on `PATH`, or set `FIREFOX=/path/to/firefox`); no npm packages.
 - Takes a few seconds. Not part of `run-all.js`, which needs nothing but Node: run it after changing `index.html`, `js/ui/` or `js/app.js`, and before a release.
@@ -304,6 +313,6 @@ The suites above test the engine and logic but never open the page. These checks
 4. **Outs & Draw Detection** (`test/outs.test.js`): Tests Flush draws, Nut Flush draws, OESD (8 outs), Gutshots (4 outs), Double Gutshots (8 outs), Overcards (3 & 6 outs), Set mining (2 outs), and street hit odds.
 5. **Exact Combinatorial Enumeration** (`test/simulator.test.js`): Tests exact runouts (flop with known hands, 44 combinations on turn, 45,540 showdowns on the turn vs a random hand, 990 combinations on river) against an independent brute-force reference, plus multi-way split pots (1/N equity shares).
 6. **Monte Carlo Simulation Accuracy** (`test/simulator.test.js`): Validates Heads-Up AA vs KK (exact 82.36% win rate), 10-player Full Ring AA (~31-32%), AKs vs QQ coin flips, burn cards toggle consistency, and agreement with exact brute-force equity within 4 standard errors.
-7. **Table Logic & Randomness** (`test/tableLogic.test.js`): Unfinished streets, simulation planning, card slot IDs, share-link round trips and duplicate rejection, pot odds (including drawing dead), chi-square uniformity of the RNG and shuffle, and the app version format.
+7. **Table Logic & Randomness** (`test/tableLogic.test.js`): Unfinished streets, street exclusions (order rules and checkbox states), hero/opponent swap, simulation planning, card slot IDs, share-link round trips and duplicate rejection, pot odds (including drawing dead), chi-square uniformity of the RNG and shuffle, and the app version format.
 8. **Simulation Controller** (`test/simController.test.js`): With a fake worker: results from outdated runs are dropped, busy workers are replaced, cancellation, worker crashes fall back to the main thread.
 9. **Browser Script Loading** (`test/scripts.test.js`): Loads the page's and the worker's scripts into one shared global scope (as browsers do) to catch load-order and redeclaration errors, runs the worker message protocol, and checks every test file is wired into `run-all.js` and the dashboard.

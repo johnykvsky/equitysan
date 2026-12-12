@@ -88,6 +88,39 @@ export async function appScenarios(b, mode) {
     check(s.toast.includes('Qh'), 'Hash change: duplicate card reported to the user', s.toast);
     check(s.ev === '-' && s.evBadge === 'Enter Pot & Bet', 'Hash change: pot/call cleared', [s.ev, s.evBadge]);
 
+    // 8. Exclude streets: in reverse deal order only, results match the shorter board
+    await load('#hero=As,Kd&board=9s,7c,2d,Kh,3c&p=2');
+    await waitFor(`${idle} && document.getElementById('riverWinPct').textContent.trim() !== '-%'`);
+    const exState = `['Flop','Turn','River'].map(s => { const b = document.getElementById('exclude' + s); return (b.checked ? 'x' : '-') + (b.disabled ? 'D' : 'e'); }).join(' ')`;
+    check(await evaluate(exState) === '-D -D -e', 'Exclude: only River can be excluded on a full board', await evaluate(exState));
+    await evaluate(`document.getElementById('excludeRiver').click(); true`);
+    await waitFor(`${idle} && ${text('heroHandDesc')} !== ''`);
+    await sleep(200);
+    s = await evaluate(snapshot);
+    check(await evaluate(exState) === '-D -e xe', 'Exclude: after River, Turn becomes available', await evaluate(exState));
+    check(await evaluate(`document.getElementById('river-0').classList.contains('excluded')`), 'Exclude: excluded River card is dimmed');
+    check(s.timeline[2] === s.equity && s.timeline[3] === '-%', 'Exclude River: calculated as the turn street', s.timeline);
+    check(s.hash.includes('ex=river') && s.slots[6], 'Exclude River: card kept on the table, exclusion in the link', s.hash);
+    await evaluate(`document.getElementById('excludeTurn').click(); true`);
+    await evaluate(`document.getElementById('excludeFlop').click(); true`);
+    await waitFor(`${idle} && document.getElementById('preTurnWinPct').textContent.trim() === '-%'`);
+    s = await evaluate(snapshot);
+    check(await evaluate(exState) === 'xe xD xD', 'Exclude: River, Turn, Flop excluded in order', await evaluate(exState));
+    check(s.timeline[0] === s.equity && s.desc.includes('Hole Cards'), 'Exclude Flop: calculated pre-flop', [s.timeline, s.desc]);
+    await evaluate(`document.getElementById('excludeFlop').click(); true`);
+    await waitFor(`${idle} && document.getElementById('preTurnWinPct').textContent.trim() !== '-%'`);
+    check(await evaluate(exState) === '-e xe xD', 'Exclude: re-including Flop leaves Turn and River excluded', await evaluate(exState));
+
+    // 9. Make Hero: swaps Hero's cards with an opponent's
+    await load('#hero=7c,2d&opp1=As,Ah&p=3');
+    await waitFor(idle);
+    check(await evaluate(`document.querySelector('#opp-box-0 .btn-make-hero').disabled`), 'Make Hero: disabled for a random-hand opponent');
+    await evaluate(`document.querySelector('#opp-box-1 .btn-make-hero').click(); true`);
+    await waitFor(`${idle} && location.hash.includes('hero=As,Ah')`);
+    s = await evaluate(snapshot);
+    check(s.hash.includes('opp1=7c,2d') && s.desc.includes('Aces'), 'Make Hero: opponent hand becomes Hero, Hero hand goes to that seat', [s.hash, s.desc]);
+    check(parseFloat(s.equity) > 60, 'Make Hero: equity recalculated for the new Hero', s.equity);
+
     // 7. Card picker, share modal and reset, driven by clicks
     await load('');
     const click = (sel) => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; el.click(); return true; })()`);

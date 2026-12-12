@@ -166,6 +166,10 @@
                                 </div>
                             </div>
                         </div>
+                        <label class="checkbox-label street-exclude" title="Calculate as if the Flop had not been dealt yet">
+                            <input type="checkbox" id="excludeFlop" data-street="flop">
+                            <span>Exclude</span>
+                        </label>
                     </div>
 
                     <!-- Turn -->
@@ -179,6 +183,10 @@
                                 </div>
                             </div>
                         </div>
+                        <label class="checkbox-label street-exclude" title="Calculate as if the Turn had not been dealt yet">
+                            <input type="checkbox" id="excludeTurn" data-street="turn">
+                            <span>Exclude</span>
+                        </label>
                     </div>
 
                     <!-- River -->
@@ -192,6 +200,10 @@
                                 </div>
                             </div>
                         </div>
+                        <label class="checkbox-label street-exclude" title="Calculate as if the River had not been dealt yet">
+                            <input type="checkbox" id="excludeRiver" data-street="river">
+                            <span>Exclude</span>
+                        </label>
                     </div>
                 </div>
             </div>
@@ -430,7 +442,10 @@
         <div class="opponent-card-box">
             <div class="opp-header">
                 <span class="opp-name" data-field="name"></span>
-                <span class="opp-status" data-field="status"></span>
+                <span class="opp-header-side">
+                    <span class="opp-status" data-field="status"></span>
+                    <button type="button" class="btn-make-hero" title="Swap hands: this opponent's cards become yours and yours go to this seat">⇄ Make Hero</button>
+                </span>
             </div>
             <div class="opp-content">
                 <div class="player-cards">

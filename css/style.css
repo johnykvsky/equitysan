@@ -480,6 +480,26 @@ body {
     gap: 8px;
 }
 
+.street-exclude {
+    font-size: 0.75rem;
+    color: var(--table-text-street);
+}
+
+.street-exclude:has(input:disabled) {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.street-exclude input:disabled {
+    cursor: not-allowed;
+}
+
+/* Board cards on an excluded street stay visible but do not play */
+.card-slot.excluded {
+    opacity: 0.35;
+    filter: grayscale(0.6);
+}
+
 /* Card Slot */
 .card-slot {
     width: 68px;
@@ -718,6 +738,34 @@ body {
 .opp-status {
     font-size: 0.75rem;
     color: var(--text-dim);
+}
+
+.opp-header-side {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.btn-make-hero {
+    font: inherit;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--accent-gold);
+    background: transparent;
+    color: var(--accent-gold);
+    cursor: pointer;
+}
+
+.btn-make-hero:hover:not(:disabled) {
+    background: var(--accent-gold);
+    color: #000;
+}
+
+.btn-make-hero:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
 }
 
 .opp-content {

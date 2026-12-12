@@ -11,7 +11,10 @@
         window.EquitysanTestSuites.push(factory(window.browserRequire));
     }
 })(function (require) {
-    const { collectBoard, planSimulations, buildShareHash, parseShareHash, computePotOdds, emptyBoard } = require('../js/tableLogic');
+    const {
+        collectBoard, planSimulations, buildShareHash, parseShareHash, computePotOdds, emptyBoard,
+        normalizeExclusions, effectiveBoard, exclusionControls, swapHeroWithOpponent
+    } = require('../js/tableLogic');
     const { runSimulation } = require('../js/simulator');
     const slots = require('../js/slots');
     const { secureRandomInt, secureShuffle } = require('../js/random');
@@ -149,6 +152,56 @@
         const empty = parseShareHash('');
         suite.assertEqual(empty.heroCards[0] === null && empty.opponentCards.length === 5, true,
             'Empty hash gives a fully empty 6-player table (old cards are not kept)');
+
+        suite.section('Table Logic: Excluded Streets');
+
+        const ex = (flop, turn, river) => ({ flop, turn, river });
+        const fullBoard = board({ flop: ['9s', '7c', '2d'], turn: 'Kh', river: '3c' });
+        const flags = (c) => ['flop', 'turn', 'river'].map(s => (c[s].checked ? 'x' : '-') + (c[s].disabled ? 'D' : 'e')).join(' ');
+
+        suite.assertEqual(JSON.stringify(normalizeExclusions(ex(false, true, false))), JSON.stringify(ex(false, true, true)),
+            'Excluding the turn also excludes the river');
+        suite.assertEqual(JSON.stringify(normalizeExclusions(ex(true, false, false))), JSON.stringify(ex(true, true, true)),
+            'Excluding the flop also excludes turn and river');
+        suite.assertEqual(JSON.stringify(normalizeExclusions(undefined)), JSON.stringify(ex(false, false, false)), 'No exclusions by default');
+
+        const noRiver = collectBoard(effectiveBoard(fullBoard, ex(false, false, true)));
+        suite.assertEqual(noRiver.street.length + '/' + noRiver.known.length, '4/4', 'Exclude river: board is flop + turn');
+        const noTurn = collectBoard(effectiveBoard(fullBoard, ex(false, true, true)));
+        suite.assertEqual(noTurn.street.length + '/' + noTurn.known.length, '3/3', 'Exclude turn: board is the flop');
+        const noFlop = collectBoard(effectiveBoard(fullBoard, ex(true, true, true)));
+        suite.assertEqual(noFlop.known.length, 0, 'Exclude flop: empty board');
+        suite.assertEqual(fullBoard.river[0], id('3c'), 'effectiveBoard does not modify the entered board');
+
+        const plan = planSimulations(table({ boardCards: effectiveBoard(fullBoard, ex(false, false, true)) }));
+        suite.assertEqual(plan.currentSlot, 'preRiver', 'Exclude river: calculation runs as the turn street');
+        suite.assertEqual(plan.jobs[0].params.communityCards.length, 4, 'Exclude river: excluded card is not in the calculation');
+
+        suite.assertEqual(flags(exclusionControls(fullBoard, ex(false, false, false))), '-D -D -e',
+            'Full board: only River can be excluded');
+        suite.assertEqual(flags(exclusionControls(fullBoard, ex(false, false, true))), '-D -e xe',
+            'River excluded: Turn can be excluded, River can be re-included');
+        suite.assertEqual(flags(exclusionControls(fullBoard, ex(false, true, true))), '-e xe xD',
+            'Turn excluded: Flop can be excluded, River is locked until Turn is re-included');
+        suite.assertEqual(flags(exclusionControls(fullBoard, ex(true, true, true))), 'xe xD xD',
+            'Flop excluded: only Flop can be re-included');
+        const flopOnly = board({ flop: ['9s', '7c', '2d'] });
+        suite.assertEqual(flags(exclusionControls(flopOnly, ex(false, false, false))), '-e -D -D',
+            'Flop only: Flop can be excluded directly, empty streets cannot');
+
+        suite.section('Table Logic: Make Opponent Hero');
+
+        const swapTable = { heroCards: parseHand(['As', 'Kd']), opponentCards: [[null, null], [id('Qh'), id('Qc')]] };
+        swapHeroWithOpponent(swapTable, 1);
+        suite.assertEqual(JSON.stringify(swapTable.heroCards), JSON.stringify(parseHand(['Qh', 'Qc'])), 'Opponent cards become Hero cards');
+        suite.assertEqual(JSON.stringify(swapTable.opponentCards[1]), JSON.stringify(parseHand(['As', 'Kd'])), 'Hero cards go to that opponent');
+        suite.assertEqual(JSON.stringify(swapTable.opponentCards[0]), JSON.stringify([null, null]), 'Other opponents are untouched');
+
+        const exHash = buildShareHash({ ...shareState, exclusions: ex(false, true, true) });
+        suite.assertEqual(exHash.includes('&ex=turn'), true, 'Share link stores the first excluded street');
+        suite.assertEqual(JSON.stringify(parseShareHash(exHash).exclusions), JSON.stringify(ex(false, true, true)), 'Round trip: exclusions');
+        suite.assertEqual(JSON.stringify(parseShareHash('#hero=As,Kd&ex=bogus').exclusions), JSON.stringify(ex(false, false, false)),
+            'Unknown ex= value is ignored');
 
         suite.section('Table Logic: Pot Odds');
 

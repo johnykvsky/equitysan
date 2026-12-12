@@ -32,10 +32,12 @@ const TableView = (() => {
         return oppHand[0] !== null || oppHand[1] !== null ? 'Custom Hand' : 'Random Hand';
     }
 
-    /** Updates an opponent seat's "Random Hand" / "Custom Hand" label. */
+    /** Updates an opponent seat's "Random Hand" / "Custom Hand" label and its Make Hero button. */
     function renderOpponentStatus(seat, oppHand) {
         const statusEl = document.querySelector(`#opp-box-${seat} .opp-status`);
         if (statusEl) statusEl.textContent = opponentStatusText(oppHand);
+        const swapBtn = document.querySelector(`#opp-box-${seat} .btn-make-hero`);
+        if (swapBtn) swapBtn.disabled = oppHand[0] === null || oppHand[1] === null;
     }
 
     /** Rebuilds the opponent seats inside `container`. */
@@ -60,6 +62,28 @@ const TableView = (() => {
 
             renderSlotCard(`opp-${i}-0`, oppHand[0]);
             renderSlotCard(`opp-${i}-1`, oppHand[1]);
+            renderOpponentStatus(i, oppHand);
+        });
+    }
+
+    /** Calls onMakeHero(seat) when an opponent's "Make Hero" button is clicked. */
+    function bindMakeHeroClicks(onMakeHero) {
+        document.querySelectorAll('.opponent-card-box').forEach((box, seat) => {
+            const btn = box.querySelector('.btn-make-hero');
+            if (btn) btn.onclick = () => onMakeHero(seat);
+        });
+    }
+
+    /** Dims the board slots of excluded streets and syncs the Exclude checkboxes. */
+    function renderExclusions(controls) {
+        Object.entries(controls).forEach(([street, { checked, disabled }]) => {
+            document.querySelectorAll(`.card-slot[data-slot^="${street}-"]`)
+                .forEach(slot => slot.classList.toggle('excluded', checked));
+            const box = document.querySelector(`input[data-street="${street}"]`);
+            if (box) {
+                box.checked = checked;
+                box.disabled = disabled;
+            }
         });
     }
 
@@ -77,5 +101,8 @@ const TableView = (() => {
         if (slotEl) slotEl.classList.add('active-picking');
     }
 
-    return { renderSlotCard, renderHeroAndBoard, renderOpponents, renderOpponentStatus, bindSlotClicks, highlightSlot };
+    return {
+        renderSlotCard, renderHeroAndBoard, renderOpponents, renderOpponentStatus, bindSlotClicks, bindMakeHeroClicks,
+        renderExclusions, highlightSlot
+    };
 })();

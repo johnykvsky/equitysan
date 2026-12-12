@@ -34,6 +34,75 @@ function collectBoard(boardCards) {
     return { known, street, isCleanStreet: known.length === street.length };
 }
 
+const BOARD_STREETS = ['flop', 'turn', 'river'];
+
+function emptyExclusions() {
+    return { flop: false, turn: false, river: false };
+}
+
+function streetHasCards(boardCards, street) {
+    return boardCards[street].some(c => c !== null);
+}
+
+/**
+ * Excluding a street also excludes every later one (no turn without a flop, no river
+ * without a turn). Returns a new { flop, turn, river } of booleans.
+ */
+function normalizeExclusions(exclusions) {
+    const result = emptyExclusions();
+    let excluded = false;
+    BOARD_STREETS.forEach(street => {
+        excluded = excluded || !!(exclusions && exclusions[street]);
+        result[street] = excluded;
+    });
+    return result;
+}
+
+/** The board the calculation sees: excluded streets are treated as not dealt yet. */
+function effectiveBoard(boardCards, exclusions) {
+    const ex = normalizeExclusions(exclusions);
+    const board = emptyBoard();
+    BOARD_STREETS.forEach(street => {
+        if (!ex[street]) board[street] = [...boardCards[street]];
+    });
+    return board;
+}
+
+/**
+ * State of the three "Exclude" checkboxes: { flop, turn, river } of { checked, disabled }.
+ * Streets come off in reverse deal order: a street can be excluded only when every later
+ * street holding cards is already excluded, and re-included only when the street before it is.
+ * An unchecked box for a street without cards is disabled (nothing to exclude).
+ */
+function exclusionControls(boardCards, exclusions) {
+    const ex = normalizeExclusions(exclusions);
+    const controls = {};
+    BOARD_STREETS.forEach((street, i) => {
+        let disabled;
+        if (ex[street]) {
+            const previous = BOARD_STREETS[i - 1];
+            disabled = previous !== undefined && ex[previous];
+        } else {
+            const laterLive = BOARD_STREETS.slice(i + 1).some(s => streetHasCards(boardCards, s) && !ex[s]);
+            disabled = !streetHasCards(boardCards, street) || laterLive;
+        }
+        controls[street] = { checked: ex[street], disabled };
+    });
+    return controls;
+}
+
+/**
+ * Swaps Hero's hole cards with an opponent's: that opponent becomes Hero and Hero's
+ * cards go to the opponent seat. Mutates `table`.
+ */
+function swapHeroWithOpponent(table, seat) {
+    const opp = table.opponentCards[seat];
+    if (!opp) return;
+    const hero = table.heroCards;
+    table.heroCards = [opp[0], opp[1]];
+    table.opponentCards[seat] = [hero[0], hero[1]];
+}
+
 const STREET_SLOT_BY_LENGTH = { 0: 'preFlop', 3: 'preTurn', 4: 'preRiver', 5: 'river' };
 
 /**
@@ -77,7 +146,7 @@ function planSimulations({ heroCards, boardCards, opponentCards, numPlayers, bur
  * Builds the share-link hash ("#hero=As,Kd&board=...") for a table state.
  * Returns '' when Hero has no cards at all.
  */
-function buildShareHash({ heroCards, boardCards, opponentCards, numPlayers, pot, call }) {
+function buildShareHash({ heroCards, boardCards, opponentCards, numPlayers, exclusions, pot, call }) {
     if (heroCards[0] === null && heroCards[1] === null) return '';
 
     const parts = [];
@@ -102,6 +171,10 @@ function buildShareHash({ heroCards, boardCards, opponentCards, numPlayers, pot,
     });
 
     if (numPlayers !== DEFAULT_NUM_PLAYERS) parts.push(`p=${numPlayers}`);
+    // Exclusions cascade, so the first excluded street says it all
+    const ex = normalizeExclusions(exclusions);
+    const firstExcluded = BOARD_STREETS.find(street => ex[street]);
+    if (firstExcluded) parts.push(`ex=${firstExcluded}`);
     if (pot) parts.push(`pot=${pot}`);
     if (call) parts.push(`call=${call}`);
 
@@ -160,6 +233,10 @@ function parseShareHash(hash) {
         }
     }
 
+    const exclusions = emptyExclusions();
+    const ex = params.get('ex');
+    if (BOARD_STREETS.includes(ex)) exclusions[ex] = true;
+
     const amount = (key) => {
         if (!params.has(key)) return '';
         const raw = params.get(key).trim();
@@ -167,7 +244,7 @@ function parseShareHash(hash) {
         return raw !== '' && Number.isFinite(n) && n >= 0 ? raw : '';
     };
 
-    return { numPlayers, heroCards, boardCards, opponentCards, pot: amount('pot'), call: amount('call'), rejected };
+    return { numPlayers, heroCards, boardCards, opponentCards, exclusions: normalizeExclusions(exclusions), pot: amount('pot'), call: amount('call'), rejected };
 }
 
 /**
@@ -192,5 +269,8 @@ function computePotOdds(pot, call, equityPct) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { collectBoard, planSimulations, buildShareHash, parseShareHash, computePotOdds, emptyBoard, DEFAULT_NUM_PLAYERS };
+    module.exports = {
+        collectBoard, planSimulations, buildShareHash, parseShareHash, computePotOdds, emptyBoard, DEFAULT_NUM_PLAYERS,
+        emptyExclusions, normalizeExclusions, effectiveBoard, exclusionControls, swapHeroWithOpponent
+    };
 }

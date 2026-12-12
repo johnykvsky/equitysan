@@ -11,6 +11,8 @@
         burnCards: true,
         heroCards: [null, null],
         boardCards: emptyBoard(),
+        // Streets treated as not dealt yet ({ flop, turn, river } booleans, see normalizeExclusions)
+        exclusions: emptyExclusions(),
         opponentCards: [], // Array of [c0, c1] per opponent
         // Plan of the calculation in flight (see planSimulations in tableLogic.js)
         currentPlan: null,
@@ -25,6 +27,7 @@
         shareBtn: document.getElementById('shareBtn'),
         clearAllBtn: document.getElementById('clearAllBtn'),
         opponentsGrid: document.getElementById('opponentsGrid'),
+        excludeChecks: document.querySelectorAll('.street-exclude input[data-street]'),
         appVersion: document.getElementById('appVersion')
     };
 
@@ -37,9 +40,33 @@
 
     // --- Table ---
 
+    /** The table as the calculations see it: excluded streets removed from the board. */
+    function analysisTable() {
+        return { ...state, boardCards: effectiveBoard(state.boardCards, state.exclusions) };
+    }
+
     function renderOpponents() {
         TableView.renderOpponents(dom.opponentsGrid, state.opponentCards);
         TableView.bindSlotClicks(slotId => picker.open(slotId));
+        TableView.bindMakeHeroClicks(makeOpponentHero);
+    }
+
+    function renderExclusions() {
+        state.exclusions = normalizeExclusions(state.exclusions);
+        TableView.renderExclusions(exclusionControls(state.boardCards, state.exclusions));
+    }
+
+    function setExclusion(street, excluded) {
+        state.exclusions = { ...state.exclusions, [street]: excluded };
+        renderExclusions();
+        triggerSimulation();
+    }
+
+    function makeOpponentHero(seat) {
+        swapHeroWithOpponent(state, seat);
+        TableView.renderHeroAndBoard(state);
+        renderOpponents();
+        triggerSimulation();
     }
 
     function updateOpponentsCount() {
@@ -60,16 +87,20 @@
         const slot = parseSlotId(slotId);
         if (slot && slot.kind === 'opp') {
             TableView.renderOpponentStatus(slot.seat, state.opponentCards[slot.seat]);
+        } else {
+            renderExclusions();
         }
     }
 
     function clearAllCards() {
         state.heroCards = [null, null];
         state.boardCards = emptyBoard();
+        state.exclusions = emptyExclusions();
         for (let i = 0; i < state.opponentCards.length; i++) {
             state.opponentCards[i] = [null, null];
         }
         TableView.renderHeroAndBoard(state);
+        renderExclusions();
         renderOpponents();
         resetResults();
     }
@@ -84,13 +115,13 @@
         state.streetResults = emptyStreetResults();
 
         results.reset(state.numPlayers - 1);
-        outsPanel.update(state);
+        outsPanel.update(analysisTable());
         potOdds.setEquity(null);
         if (syncUrl) exportStateToUrl();
     }
 
     function triggerSimulation() {
-        const plan = planSimulations(state);
+        const plan = planSimulations(analysisTable());
 
         // Hero must have 2 cards
         if (!plan) {
@@ -107,7 +138,7 @@
     function showTimeline() {
         results.showTimeline({
             heroCards: state.heroCards,
-            street: collectBoard(state.boardCards).street,
+            street: collectBoard(analysisTable().boardCards).street,
             streetResults: state.streetResults
         });
     }
@@ -125,9 +156,9 @@
         const plan = state.currentPlan;
         results.showResults(currentResults, {
             heroCards: state.heroCards,
-            board: plan ? plan.board : collectBoard(state.boardCards)
+            board: plan ? plan.board : collectBoard(analysisTable().boardCards)
         });
-        outsPanel.update(state);
+        outsPanel.update(analysisTable());
         potOdds.setEquity(currentResults.hero.equityPct);
         exportStateToUrl();
 
@@ -158,9 +189,11 @@
         state.heroCards = parsed.heroCards;
         state.boardCards = parsed.boardCards;
         state.opponentCards = parsed.opponentCards;
+        state.exclusions = parsed.exclusions;
         potOdds.setInputs(parsed.pot, parsed.call);
 
         TableView.renderHeroAndBoard(state);
+        renderExclusions();
         updateOpponentsCount();
 
         if (parsed.rejected.length > 0) {
@@ -186,6 +219,10 @@
         dom.burnCardsCheck.addEventListener('change', (e) => {
             state.burnCards = e.target.checked;
             triggerSimulation();
+        });
+
+        dom.excludeChecks.forEach(box => {
+            box.addEventListener('change', (e) => setExclusion(box.dataset.street, e.target.checked));
         });
 
         dom.calcBtn.addEventListener('click', triggerSimulation);
@@ -228,6 +265,7 @@
         });
 
         updateOpponentsCount(); // also binds clicks on every card slot
+        renderExclusions();
         setupEventListeners();
         resetResults({ syncUrl: false });
 
