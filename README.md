@@ -2,7 +2,7 @@
 
 **Equitysan** is a fast, lightweight, and cryptographically secure Texas Hold'em poker odds and equity calculator built with pure vanilla web technologies (zero heavy frameworks or runtime dependencies).
 
-**Current version: 0.1.0** (shown in the page header).
+**Current version: 0.1.1** (shown in the page header).
 
 ---
 
@@ -244,10 +244,10 @@ Serving the folder over HTTP (e.g. `python3 -m http.server`) lets calculations r
 
 ## 🏷️ Versioning
 
-Equitysan uses [semantic versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`). The current version is **0.1.0**.
+Equitysan uses [semantic versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`). The current version is **0.1.1**.
 
 - The version is defined once, in [`js/version.js`](js/version.js) (`APP_VERSION`), and shown as a badge in the page header.
-- Bump **PATCH** for bug fixes (`0.1.1`), **MINOR** for new features (`0.2.0`), and **MAJOR** for breaking changes, such as share links that no longer load.
+- Bump **PATCH** for bug fixes (`0.1.1` → `0.1.2`), **MINOR** for new features (`0.1.1` → `0.2.0`), and **MAJOR** for breaking changes, such as share links that no longer load.
 - Update the "Current version" line at the top of this README along with `js/version.js`.
 
 ---
