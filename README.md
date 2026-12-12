@@ -227,6 +227,7 @@ Unlike naive calculators (which often suffer from kicker misidentification or ov
     ├── tableLogic.test.js   # Board assembly, card slots, share links, pot odds, RNG uniformity
     ├── simController.test.js # Worker lifecycle, stale results, cancellation, fallback
     ├── scripts.test.js      # Loads the page & worker scripts as a browser does (Node only)
+    ├── ui/                  # Browser UI checks in headless Firefox (node test/ui/run.mjs)
     └── run-all.js           # Runs every suite
 ```
 
@@ -284,6 +285,15 @@ bun test/run-all.js
 # Deno:
 deno run --allow-read test/run-all.js
 ```
+
+### 4. Browser UI Checks (Headless Firefox)
+```bash
+node test/ui/run.mjs
+```
+The suites above test the engine and logic but never open the page. These checks serve the repository locally and drive the real `index.html` in headless Firefox: card picking, shared links, the street timeline, outs and pot-odds panels, the share popup, reset, and URL hash changes. They run once with the Web Worker and once with the main-thread fallback, then confirm every suite on `test/index.html` passes, and fail on any JavaScript error in the console.
+
+- Needs Node.js 22+ and Firefox (on `PATH`, or set `FIREFOX=/path/to/firefox`); no npm packages.
+- Takes a few seconds. Not part of `run-all.js`, which needs nothing but Node: run it after changing `index.html`, `js/ui/` or `js/app.js`, and before a release.
 
 ---
 

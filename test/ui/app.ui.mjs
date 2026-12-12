@@ -1,0 +1,146 @@
+/**
+ * UI scenarios for the main page (index.html), run in headless Firefox by test/ui/run.mjs.
+ * Each check() reads the real DOM after real clicks, so this covers wiring the Node suites cannot.
+ */
+
+const text = (id) => `document.getElementById('${id}').textContent.trim()`;
+const idle = `(${text('calcStatusText')}.startsWith('Calculated') || ${text('calcStatusText')}.startsWith('Exact')) && !document.getElementById('simProgressBar').classList.contains('active')`;
+// All 4 timeline values (or as many as expected) are filled
+const snapshot = `({
+    status: ${text('calcStatusText')}, equity: ${text('heroEquityVal')}, badge: ${text('trialsBadge')},
+    desc: ${text('heroHandDesc')},
+    timeline: ['preFlopWinPct','preTurnWinPct','preRiverWinPct','riverWinPct'].map(i => document.getElementById(i).textContent.trim()),
+    deltas: ['preTurnDelta','preRiverDelta','riverDelta'].map(i => document.getElementById(i).textContent.trim()),
+    ev: ${text('potEvVal')}, evBadge: ${text('evBadge')},
+    quads: ${text('pct-cat-8')},
+    slots: ['hero-0','hero-1','flop-0','flop-1','flop-2','turn-0','river-0'].map(i => document.getElementById(i).classList.contains('has-card')),
+    players: document.getElementById('numPlayers').value,
+    toast: ${text('toastNotification')},
+    hash: location.hash
+})`;
+
+export async function appScenarios(b, mode) {
+    const { load, evaluate, waitFor, check, sleep, send } = b;
+    console.log(`\n=== ${mode} ===`);
+
+    // 1. Shared river link loads and fills the whole timeline (worker batch / main-thread batch)
+    await load('#hero=As,Kd&board=9s,7c,2d,Kh,3c&p=3&pot=100&call=25');
+    await waitFor(`${idle} && document.getElementById('preRiverWinPct').textContent.trim() !== '-%' && document.getElementById('riverWinPct').textContent.trim() !== '-%'`);
+    let s = await evaluate(snapshot);
+    check(s.slots.every(Boolean), 'Shared link: all 7 hero/board cards restored', s.slots);
+    check(s.players === '3', 'Shared link: player count restored', s.players);
+    check(s.timeline.every(v => v !== '-%'), 'River: all 4 timeline steps filled', s.timeline);
+    check(s.timeline[3] === s.equity, 'River: river step equals the main equity figure', [s.timeline[3], s.equity]);
+    check(s.deltas.every(d => /^[+-]?\d+\.\d%$/.test(d)), 'River: every step shows a change', s.deltas);
+    check(s.hash.includes('hero=As,Kd') && s.hash.includes('pot=100'), 'Shared link: hash kept after calculation', s.hash);
+
+    // 1b. Flop: outs panel and flop timeline step
+    await load('#hero=As,Ks&board=Qs,7s,2d&p=2');
+    await waitFor(`${idle} && document.getElementById('preTurnWinPct').textContent.trim() !== '-%'`);
+    const outsText = await evaluate(`document.getElementById('outsContent').innerText`);
+    check(outsText.includes('Nut Flush Draw') && /total outs\s*15/i.test(outsText), 'Flop: outs panel shows the nut flush draw and 15 outs', outsText.slice(0, 120));
+    check(await evaluate(text('outsStatusText')) === 'Flop Dealt', 'Flop: outs status says Flop Dealt');
+    s = await evaluate(snapshot);
+    check(s.timeline[0] !== '-%' && s.timeline[1] === s.equity, 'Flop: pre-flop baseline and flop step filled', s.timeline);
+
+    // 2. Stale results: switch from a slow table to the opposite hand immediately; the old result must never show
+    await load('#hero=7c,2d&opp0=As,Ah&p=2');
+    await waitFor(idle);
+    await evaluate(`(() => {
+        window.__seen = [];
+        new MutationObserver(() => window.__seen.push(document.getElementById('heroEquityVal').textContent.trim()))
+            .observe(document.getElementById('heroEquityVal'), { childList: true, characterData: true, subtree: true });
+        location.hash = '#hero=8c,3d&p=10';           // slow: 10 players, Monte Carlo
+        setTimeout(() => { location.hash = '#hero=As,Ah&opp0=7c,2d&p=2'; }, 15);  // then AA vs 72o
+        return true;
+    })()`);
+    await sleep(300);
+    await waitFor(idle);
+    const seen = await evaluate('window.__seen');
+    const nums = seen.filter(v => v !== '-%').map(parseFloat);
+    check(nums.length > 0 && nums.every(n => n > 80), 'Stale results: only AA-vs-72o equity (>80%) displayed after switching', seen);
+
+    // 3. Unfinished street: 2 flop cards still play
+    await load('#hero=As,Ah&board=Ad,Ac,,Kh&p=2');
+    await waitFor(idle.replace(/startsWith\('Calculated'\)/, "startsWith('Calculated')"));
+    await waitFor(`${text('calcStatusText')}.includes('unfinished')`);
+    s = await evaluate(snapshot);
+    check(s.quads === '100.0%', 'Unfinished street: AA + Ad Ac (flop) + Kh (turn) = quads in 100% of runouts', s.quads);
+    check(s.status.includes('unfinished street'), 'Unfinished street: status says so', s.status);
+    check(s.desc.includes('Four of a Kind'), 'Unfinished street: hand description uses the known board cards', s.desc);
+
+    // 4. Drawing dead: advisor says fold with EV = -call
+    await load('#hero=7c,2d&opp0=As,Ah&board=Ad,Ks,Qs,9h,3c&p=2&pot=100&call=25');
+    await waitFor(idle);
+    s = await evaluate(snapshot);
+    check(s.equity === '0.0%', 'Drawing dead: 0.0% equity', s.equity);
+    check(s.evBadge === '-EV Fold', 'Drawing dead: badge says -EV Fold (not "Select Cards")', s.evBadge);
+    check(s.ev === '-$25.00', 'Drawing dead: EV is -$25.00', s.ev);
+
+    // 5. Hash change replaces the table; duplicates are rejected with a message
+    await evaluate(`location.hash = '#hero=Qh,Qd&board=Qh,5c,5d'; true`);
+    await waitFor(`${text('heroHandDesc')}.includes('Pocket Queens')`);
+    await sleep(200);
+    s = await evaluate(snapshot);
+    check(JSON.stringify(s.slots) === JSON.stringify([true, true, false, true, true, false, false]),
+        'Hash change: old turn/river and duplicate Qh cleared (flop-0 empty)', s.slots);
+    check(s.players === '6', 'Hash change: player count back to default', s.players);
+    check(s.toast.includes('Qh'), 'Hash change: duplicate card reported to the user', s.toast);
+    check(s.ev === '-' && s.evBadge === 'Enter Pot & Bet', 'Hash change: pot/call cleared', [s.ev, s.evBadge]);
+
+    // 7. Card picker, share modal and reset, driven by clicks
+    await load('');
+    const click = (sel) => evaluate(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; el.click(); return true; })()`);
+    const rankBtn = (sym) => `[...document.querySelectorAll('#rankPickerGrid .rank-card-btn')].find(b => b.querySelector('.rank-symbol').textContent.trim() === '${sym}')`;
+    await click('#hero-0');
+    check(await evaluate(`document.getElementById('cardPickerModal').classList.contains('open')`), 'Picker: opens on slot click');
+    check(await evaluate(text('pickerModalTitle')) === 'Select Hero Card 1', 'Picker: title for hero card 1', await evaluate(text('pickerModalTitle')));
+    check(await evaluate(`document.querySelectorAll('#rankPickerGrid .rank-card-btn').length`) === 0, 'Picker: no ranks before a suit is chosen');
+    await click('.suit-btn[data-suit="0"]');
+    check(await evaluate(`document.querySelectorAll('#rankPickerGrid .rank-card-btn').length`) === 13, 'Picker: 13 ranks after choosing spades');
+    await evaluate(`${rankBtn('A')}.click(); true`);
+    check(await evaluate(`!document.getElementById('cardPickerModal').classList.contains('open') && document.getElementById('hero-0').classList.contains('has-card')`),
+        'Picker: choosing a card fills the slot and closes');
+    await click('#hero-1');
+    await click('.suit-btn[data-suit="0"]');
+    check(await evaluate(`${rankBtn('A')}.disabled`), 'Picker: card already in use (A♠) is disabled');
+    await evaluate(`${rankBtn('K')}.click(); true`);
+    await waitFor(idle);
+    s = await evaluate(snapshot);
+    check(s.equity !== '-%' && s.desc === 'Hole Cards: A-K Suited', 'Picker: two hole cards trigger a calculation', [s.equity, s.desc]);
+    await click('#opp-0-0');
+    check(await evaluate(text('pickerModalTitle')) === 'Select Opponent 1 Card 1', 'Picker: title for an opponent card', await evaluate(text('pickerModalTitle')));
+    const oppStatus = `document.querySelector('#opp-box-0 .opp-status').textContent.trim()`;
+    check(await evaluate(oppStatus) === 'Random Hand', 'Opponent: starts as Random Hand');
+    await click('.suit-btn[data-suit="2"]');
+    await evaluate(`${rankBtn('Q')}.click(); true`);
+    check(await evaluate(oppStatus) === 'Custom Hand', 'Opponent: picking a card changes the label to Custom Hand', await evaluate(oppStatus));
+    await click('#opp-0-0');
+    await click('#clearSlotBtn');
+    check(await evaluate(oppStatus) === 'Random Hand', 'Opponent: clearing the card changes it back to Random Hand', await evaluate(oppStatus));
+    await click('#opp-0-0');
+    await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); true`);
+    check(await evaluate(`!document.getElementById('cardPickerModal').classList.contains('open')`), 'Picker: Escape closes it');
+    await click('#hero-1');
+    await click('#clearSlotBtn');
+    check(await evaluate(`!document.getElementById('hero-1').classList.contains('has-card')`) &&
+        (await evaluate(text('hero-1'))).includes('Card 2'), 'Picker: Clear empties the slot and restores its label');
+    await click('#hero-1');
+    await click('.suit-btn[data-suit="1"]');
+    await evaluate(`${rankBtn('K')}.click(); true`);
+    await waitFor(idle);
+    await click('#shareBtn');
+    const shareUrl = await evaluate(`document.getElementById('shareUrlInput').value`);
+    check(await evaluate(`document.getElementById('shareModal').classList.contains('open')`) && shareUrl.includes('#hero=As,Kh'),
+        'Share: modal opens with the hand link', shareUrl);
+    await click('#closeShareModalBtn');
+    await click('#clearAllBtn');
+    s = await evaluate(snapshot);
+    check(s.slots.every(v => !v) && s.equity === '-%' && !s.hash, 'Reset Table: clears cards, results and link', s);
+
+    // 6. Clearing the hash clears the table
+    await evaluate(`location.hash = ''; true`);
+    await waitFor(`!document.getElementById('hero-0').classList.contains('has-card')`);
+    s = await evaluate(snapshot);
+    check(s.slots.every(v => !v) && s.equity === '-%', 'Empty hash: table cleared', s);
+}
