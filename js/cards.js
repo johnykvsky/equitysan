@@ -28,11 +28,32 @@ const RANKS = [
     { value: 2, symbol: '2', name: 'Two' }
 ];
 
+// Rank value (2-14) -> display symbol ('2'..'10', 'J', 'Q', 'K', 'A')
+const RANK_SYMBOLS = Object.fromEntries(RANKS.map(r => [r.value, r.symbol]));
+
 // Card ID: 0 to 51 -> cardId = suit * 13 + (rank - 2)
+function rankOf(id) {
+    return (id % 13) + 2;
+}
+
+function suitOf(id) {
+    return Math.floor(id / 13);
+}
+
+// Lookup functions for other scripts: in the browser all scripts share one global scope,
+// so they must not re-declare the constants above, but may safely import these functions.
+function suitById(suitId) {
+    return SUITS[suitId];
+}
+
+function rankSymbol(rankValue) {
+    return RANK_SYMBOLS[rankValue];
+}
+
 function getCard(id) {
     if (id < 0 || id > 51) return null;
-    const suitId = Math.floor(id / 13);
-    const rankValue = (id % 13) + 2;
+    const suitId = suitOf(id);
+    const rankValue = rankOf(id);
     const suit = SUITS[suitId];
     const rank = RANKS.find(r => r.value === rankValue);
     return {
@@ -100,5 +121,5 @@ function parseCard(str) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { SUITS, RANKS, getCard, createCardFromSuitAndRank, getAllCards, cardToCode, parseCard };
+    module.exports = { SUITS, RANKS, RANK_SYMBOLS, rankOf, suitOf, suitById, rankSymbol, getCard, createCardFromSuitAndRank, getAllCards, cardToCode, parseCard };
 }

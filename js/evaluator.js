@@ -3,6 +3,10 @@
  * Evaluates the best 5-card hand from up to 7 cards and generates a comparable 32-bit score.
  */
 
+if (typeof require !== 'undefined') {
+    var { rankOf, suitOf } = require('./cards');
+}
+
 const HAND_NAMES = {
     9: 'Straight Flush',
     8: 'Four of a Kind',
@@ -26,13 +30,13 @@ const RANK_NAMES_PLURAL = {
 };
 
 /**
- * Check if an array of unique sorted ranks (descending) contains a straight.
+ * Check if a collection of ranks (array or Set, any order, duplicates allowed) contains a straight.
+ * Ace (14) also plays low in the A-2-3-4-5 wheel.
  * Returns the highest rank of the straight, or 0 if no straight.
  */
-function findStraightHighRank(ranksDesc) {
+function findStraightHighRank(ranks) {
     let mask = 0;
-    for (let i = 0; i < ranksDesc.length; i++) {
-        const r = ranksDesc[i];
+    for (const r of ranks) {
         mask |= (1 << r);
         if (r === 14) {
             mask |= (1 << 1); // Ace also counts as 1 for A-2-3-4-5 wheel
@@ -61,8 +65,8 @@ function evaluateHand(cards) {
     const parsedCards = cards.map(c => {
         if (typeof c === 'number') {
             return {
-                suitId: Math.floor(c / 13),
-                rankValue: (c % 13) + 2
+                suitId: suitOf(c),
+                rankValue: rankOf(c)
             };
         }
         return c;
@@ -272,5 +276,5 @@ function evaluateHand(cards) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { evaluateHand, HAND_NAMES, RANK_NAMES, RANK_NAMES_PLURAL };
+    module.exports = { evaluateHand, findStraightHighRank, HAND_NAMES, RANK_NAMES, RANK_NAMES_PLURAL };
 }

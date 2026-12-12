@@ -16,21 +16,32 @@ function getCryptoInstance() {
     throw new Error('Cryptographically secure RNG (crypto.getRandomValues) is not supported in this environment.');
 }
 
+// Pool of crypto-random 32-bit values, refilled in one getRandomValues call.
+// Calling crypto once per value dominated simulation time; the values are just as random.
+const RANDOM_POOL_SIZE = 4096;
+const randomPool = new Uint32Array(RANDOM_POOL_SIZE);
+let randomPoolIndex = RANDOM_POOL_SIZE;
+
+function nextSecureUint32() {
+    if (randomPoolIndex >= RANDOM_POOL_SIZE) {
+        getCryptoInstance().getRandomValues(randomPool);
+        randomPoolIndex = 0;
+    }
+    return randomPool[randomPoolIndex++];
+}
+
 /**
  * Returns a cryptographically secure random integer in the range [0, max - 1].
  * Uses rejection sampling to completely avoid modulo bias.
  */
 function secureRandomInt(max) {
     if (max <= 1) return 0;
-    const crypto = getCryptoInstance();
-    const buffer = new Uint32Array(1);
     const range = 0x100000000; // 2^32
     const limit = range - (range % max);
 
     let val;
     do {
-        crypto.getRandomValues(buffer);
-        val = buffer[0];
+        val = nextSecureUint32();
     } while (val >= limit);
 
     return val % max;

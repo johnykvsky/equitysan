@@ -37,6 +37,7 @@
             <p>Real-time Texas Hold'em Monte Carlo equity calculator with cryptographically secure shuffling</p>
         </div>
         <div class="topbar-actions">
+            <span id="appVersion" class="app-version" title="Equitysan version"></span>
             <button id="themeToggle" class="theme-toggle" type="button" aria-pressed="true">Light</button>
         </div>
     </header>
@@ -98,7 +99,7 @@
                     <span class="hero-tag">Hero</span>
                     <div>
                         <div class="player-title">Your Hand</div>
-                        <div id="heroHandDesc" style="font-size: 0.8rem; color: var(--text-muted);">Select 2 hole cards to calculate</div>
+                        <div id="heroHandDesc" class="hero-hand-desc">Select 2 hole cards to calculate</div>
                     </div>
                 </div>
 
@@ -196,7 +197,7 @@
             </div>
 
             <!-- Opponents Section -->
-            <div class="table-section-title" style="margin-top: 10px;">Opponents (Leave empty for random hands or click to pick cards)</div>
+            <div class="table-section-title table-section-title--spaced">Opponents (Leave empty for random hands or click to pick cards)</div>
             <div class="opponents-grid" id="opponentsGrid">
                 <!-- Populated dynamically based on numPlayers -->
             </div>
@@ -207,7 +208,7 @@
             <div class="analytics-card">
                 <div class="analytics-title">
                     <span>Street-by-Street Odds & Changes</span>
-                    <span id="calcStatusText" style="font-size: 0.8rem; font-weight: normal; color: var(--text-muted);">Ready</span>
+                    <span id="calcStatusText" class="panel-status">Ready</span>
                 </div>
                 
                 <div class="street-timeline">
@@ -265,7 +266,7 @@
             <div class="analytics-card">
                 <div class="analytics-title">
                     <span>Hero Final Hand Probabilities</span>
-                    <span id="trialsBadge" style="font-size: 0.8rem; font-weight: normal; color: var(--text-muted);">5,000 Trials</span>
+                    <span id="trialsBadge" class="panel-status">5,000 Trials</span>
                 </div>
 
                 <div class="hand-dist-list" id="handDistList">
@@ -277,10 +278,10 @@
             <div class="analytics-card" id="outsCard">
                 <div class="analytics-title">
                     <span>Draws & Outs</span>
-                    <span id="outsStatusText" style="font-size: 0.8rem; font-weight: normal; color: var(--text-muted);">Flop / Turn</span>
+                    <span id="outsStatusText" class="panel-status">Flop / Turn</span>
                 </div>
                 <div id="outsContent">
-                    <div style="text-align: center; padding: 24px 12px; color: var(--text-muted); font-size: 0.85rem; font-style: italic;">
+                    <div class="empty-state">
                         Select 3 Flop cards or 4 Turn cards to calculate draws & outs
                     </div>
                 </div>
@@ -330,27 +331,22 @@
 
     <!-- Share Hand Modal -->
     <div class="modal-overlay" id="shareModal">
-        <div class="picker-modal" style="max-width: 540px;">
+        <div class="picker-modal picker-modal--share">
             <div class="picker-header">
                 <div class="picker-title">📋 Share Hand Scenario</div>
                 <button class="picker-close-btn" id="closeShareModalBtn">&times;</button>
             </div>
-            <div class="picker-body" style="gap: 16px;">
-                <p style="font-size: 0.9rem; color: var(--text-muted); line-height: 1.4;">
+            <div class="picker-body picker-body--spaced">
+                <p class="share-hint">
                     Anyone with this link will be able to view this exact table setup, community cards, and odds:
                 </p>
                 <div class="share-input-box">
                     <input type="text" id="shareUrlInput" readonly class="share-url-field">
                     <button id="copyShareBtn" class="btn btn-primary" title="Copy to clipboard">
-                        <svg class="copy-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                        </svg>
-                        <span id="copyBtnText">Copy to Clipboard</span>
                     </button>
                 </div>
             </div>
-            <div class="picker-footer" style="justify-content: flex-end;">
+            <div class="picker-footer picker-footer--end">
                 <button class="btn btn-secondary" id="cancelShareBtn">Close</button>
             </div>
         </div>
@@ -398,7 +394,7 @@
             </div>
 
             <div class="picker-footer">
-                <button class="btn btn-secondary" id="clearSlotBtn" style="color: var(--accent-red); border-color: rgba(239, 68, 68, 0.4);">
+                <button class="btn btn-secondary btn-danger-outline" id="clearSlotBtn">
                     <span>🗑 Clear Card</span>
                 </button>
                 <button class="btn btn-secondary" id="cancelPickerBtn">
@@ -407,6 +403,111 @@
             </div>
         </div>
     </div>
+
+    <!-- Templates (cloned by js/ui/*; elements marked data-field get their text filled in) -->
+    <template id="tpl-slot-placeholder">
+        <div class="card-slot-placeholder">
+            <span class="plus-icon">+</span>
+            <span data-field="label"></span>
+        </div>
+    </template>
+
+    <template id="tpl-card">
+        <div class="card">
+            <div class="card-corner top-left">
+                <span class="card-rank" data-field="rank"></span>
+                <span class="card-suit" data-field="suit"></span>
+            </div>
+            <div class="card-center" data-field="suit"></div>
+            <div class="card-corner bottom-right">
+                <span class="card-rank" data-field="rank"></span>
+                <span class="card-suit" data-field="suit"></span>
+            </div>
+        </div>
+    </template>
+
+    <template id="tpl-opponent">
+        <div class="opponent-card-box">
+            <div class="opp-header">
+                <span class="opp-name" data-field="name"></span>
+                <span class="opp-status" data-field="status"></span>
+            </div>
+            <div class="opp-content">
+                <div class="player-cards">
+                    <div class="card-slot" data-card-index="0" title="Click to pick Card 1"></div>
+                    <div class="card-slot" data-card-index="1" title="Click to pick Card 2"></div>
+                </div>
+                <div class="equity-pill equity-pill--opponent">
+                    <div class="equity-pill-label">Equity</div>
+                    <div class="equity-pill-val">-%</div>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <template id="tpl-hand-dist-row">
+        <div class="hand-dist-item">
+            <div class="hand-dist-name" data-field="name"></div>
+            <div class="hand-dist-bar-container">
+                <div class="hand-dist-bar" style="width: 0%;"></div>
+            </div>
+            <div class="hand-dist-pct">0.0%</div>
+        </div>
+    </template>
+
+    <template id="tpl-rank-button">
+        <button class="rank-card-btn">
+            <span class="rank-symbol" data-field="rank"></span>
+            <span class="rank-suit" data-field="suit"></span>
+        </button>
+    </template>
+
+    <template id="tpl-empty-state">
+        <div class="empty-state" data-field="text"></div>
+    </template>
+
+    <template id="tpl-draw-badge">
+        <div class="draw-badge">
+            <span data-field="name"></span>
+            <span class="outs-tag" data-field="outs"></span>
+        </div>
+    </template>
+
+    <template id="tpl-no-draw">
+        <div class="outs-no-draw">No major flush or straight draw detected. Current: <strong data-field="hand"></strong></div>
+    </template>
+
+    <template id="tpl-outs-stats">
+        <div class="outs-stat-grid">
+            <div class="outs-stat-box">
+                <span class="outs-stat-label">Total Outs</span>
+                <span class="outs-stat-val" data-field="outs"></span>
+            </div>
+            <div class="outs-stat-box">
+                <span class="outs-stat-label" data-field="nextLabel"></span>
+                <span class="outs-stat-val" data-field="nextValue"></span>
+            </div>
+            <div class="outs-stat-box">
+                <span class="outs-stat-label" data-field="lastLabel"></span>
+                <span class="outs-stat-val" data-field="lastValue"></span>
+            </div>
+        </div>
+    </template>
+
+    <template id="tpl-copy-idle">
+        <svg class="copy-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+        </svg>
+        <span id="copyBtnText">Copy to Clipboard</span>
+    </template>
+
+    <template id="tpl-copy-done">
+        <svg class="copy-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="20 6 9 17 4 12"></polyline>
+        </svg>
+        <span>Copied!</span>
+    </template>
 
     <!-- Scripts -->
     <script>
@@ -417,11 +518,23 @@
         } catch (e) {}
     </script>
     <script src="../assets/toolkit/tool.js"></script>
+    <script src="js/version.js"></script>
     <script src="js/cards.js"></script>
     <script src="js/evaluator.js"></script>
     <script src="js/outs.js"></script>
     <script src="js/random.js"></script>
     <script src="js/simulator.js"></script>
+    <script src="js/slots.js"></script>
+    <script src="js/tableLogic.js"></script>
+    <script src="js/simController.js"></script>
+    <script src="js/ui/templates.js"></script>
+    <script src="js/ui/toast.js"></script>
+    <script src="js/ui/tableView.js"></script>
+    <script src="js/ui/cardPicker.js"></script>
+    <script src="js/ui/resultsPanel.js"></script>
+    <script src="js/ui/outsPanel.js"></script>
+    <script src="js/ui/potOddsPanel.js"></script>
+    <script src="js/ui/shareDialog.js"></script>
     <script src="js/app.js"></script>
 </body>
 </html>

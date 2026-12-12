@@ -224,6 +224,16 @@ body {
     flex-shrink: 0;
 }
 
+.app-version {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+    padding: 0.2rem 0.55rem;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
 .theme-toggle {
     min-height: 2.1rem;
     padding: 0.35rem 0.8rem;
@@ -1659,4 +1669,89 @@ body {
     .suit-btn .suit-symbol {
         font-size: 1.8rem;
     }
+}
+
+/* ==========================================================================
+   Utility & state classes (formerly inline styles). Kept at the end of the file
+   so they take precedence over earlier rules of equal specificity.
+   ========================================================================== */
+
+/* Small muted status text in panel titles (calculation status, trials, outs street) */
+.panel-status {
+    font-size: 0.8rem;
+    font-weight: normal;
+    color: var(--text-muted);
+}
+
+.hero-hand-desc {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.table-section-title--spaced {
+    margin-top: 10px;
+}
+
+/* Centered italic placeholder text for empty panels */
+.empty-state {
+    text-align: center;
+    padding: 24px 12px;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    font-style: italic;
+}
+
+/* Spans the whole rank grid in the card picker */
+.rank-picker-grid .empty-state {
+    grid-column: 1 / -1;
+    font-size: 0.9rem;
+}
+
+.outs-no-draw {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+}
+
+.equity-pill--opponent {
+    min-width: 75px;
+}
+
+.equity-pill--opponent .equity-pill-val {
+    font-size: 1.05rem;
+}
+
+/* Expected value colouring in the pot odds advisor */
+.ev-value-positive {
+    color: var(--accent-green);
+}
+
+.ev-value-negative {
+    color: var(--accent-red);
+}
+
+/* Share modal */
+.picker-modal--share {
+    max-width: 540px;
+}
+
+.picker-body--spaced {
+    gap: 16px;
+}
+
+.share-hint {
+    font-size: 0.9rem;
+    color: var(--text-muted);
+    line-height: 1.4;
+}
+
+.picker-footer--end {
+    justify-content: flex-end;
+}
+
+/* Red outline variant of the secondary button (e.g. "Clear Card"), also on hover */
+.btn.btn-secondary.btn-danger-outline,
+.btn.btn-secondary.btn-danger-outline:hover {
+    color: var(--accent-red);
+    border-color: rgba(239, 68, 68, 0.4);
 }

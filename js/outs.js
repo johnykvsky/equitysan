@@ -2,11 +2,56 @@
  * Texas Hold'em Outs & Draw Detection Engine.
  * Analyzes Hero hole cards and community cards on Flop and Turn
  * to identify draws (Flush draw, Straight draw, Overcards, etc.) and calculate exact outs.
+ *
+ * Every draw's outs count is computed from the cards actually remaining in the deck,
+ * so cards known to be held by opponents are never counted as outs.
  */
 
+// Node only. Import functions, never constants: in the browser these files share one
+// global scope, and a `var` re-declaring another script's `const` is a SyntaxError.
 if (typeof require !== 'undefined') {
-    var { getCard, createCardFromSuitAndRank } = require('./cards');
-    var { evaluateHand } = require('./evaluator');
+    var { getCard, suitById, rankSymbol, rankOf, suitOf } = require('./cards');
+    var { evaluateHand, findStraightHighRank } = require('./evaluator');
+}
+
+/**
+ * Hand strength of a set of cards that may contain fewer than 5 cards.
+ * With 5+ cards this is the full evaluator; with fewer only rank groupings count.
+ * Returns { category, score } where score is only meaningful for 5+ cards.
+ */
+function partialStrength(cardIds) {
+    if (cardIds.length >= 5) {
+        const ev = evaluateHand(cardIds);
+        return { category: ev.category, score: ev.score };
+    }
+    const counts = new Array(15).fill(0);
+    cardIds.forEach(c => counts[rankOf(c)]++);
+    let quads = 0, trips = 0, pairs = 0;
+    for (let r = 2; r <= 14; r++) {
+        if (counts[r] === 4) quads++;
+        else if (counts[r] === 3) trips++;
+        else if (counts[r] === 2) pairs++;
+    }
+    let category = 1;
+    if (quads) category = 8;
+    else if (trips) category = 4;
+    else if (pairs >= 2) category = 3;
+    else if (pairs === 1) category = 2;
+    return { category, score: 0 };
+}
+
+/**
+ * How far Hero's hand is ahead of what the board alone gives everyone.
+ * Category difference, plus a half step when both share a straight/flush category
+ * on a full board but Hero's version is higher (e.g. Hero's higher straight end).
+ */
+function heroLeadOverBoard(heroEval, boardStrength, boardSize) {
+    let lead = heroEval.category - boardStrength.category;
+    if (lead === 0 && boardSize >= 5 && [5, 6, 9].includes(heroEval.category) &&
+        heroEval.score > boardStrength.score) {
+        lead += 0.5;
+    }
+    return lead;
 }
 
 /**
@@ -38,146 +83,152 @@ function calculateOutsAndDraws(heroCardIds, boardCardIds, knownOpponentCards = [
     }
     const remainingDeckCount = remainingDeck.length;
 
+    const liveCardsOfRank = (rank) => remainingDeck.filter(c => rankOf(c) === rank).length;
+    const liveCardsOfSuit = (suit) => remainingDeck.filter(c => suitOf(c) === suit).length;
+
+    const heroRanks = new Set(heroCards.map(c => c.rankValue));
+    const boardRanks = new Set(boardCards.map(c => c.rankValue));
+    const isPocketPair = heroCards[0].rankValue === heroCards[1].rankValue;
+    // Hero holds a pair that involves a hole card (pocket pair or hole card paired with the board)
+    const heroHasPair = isPocketPair || heroCards.some(c => boardRanks.has(c.rankValue));
+
     // 1. Detect Draw Types
     const draws = [];
 
     // --- Flush Draw Detection ---
     const suitCounts = [0, 0, 0, 0];
     const heroSuits = [0, 0, 0, 0];
-    const boardSuits = [0, 0, 0, 0];
-
     heroCards.forEach(c => {
         suitCounts[c.suitId]++;
         heroSuits[c.suitId]++;
     });
     boardCards.forEach(c => {
         suitCounts[c.suitId]++;
-        boardSuits[c.suitId]++;
     });
 
     for (let s = 0; s < 4; s++) {
         if (suitCounts[s] === 4 && heroSuits[s] >= 1) {
-            // Check if Hero has the Ace of this suit (Nut Flush Draw)
-            const hasAce = heroCards.some(c => c.suitId === s && c.rankValue === 14);
-            const suitName = ['Spades', 'Hearts', 'Diamonds', 'Clubs'][s];
-            const suitSymbol = ['♠', '♥', '♦', '♣'][s];
+            // Nut draw: Hero holds the highest card of the suit that is not on the board
+            let nutRank = 14;
+            while (boardCards.some(c => c.suitId === s && c.rankValue === nutRank)) nutRank--;
+            const hasNut = heroCards.some(c => c.suitId === s && c.rankValue === nutRank);
+            const outs = liveCardsOfSuit(s);
             draws.push({
                 type: 'FLUSH_DRAW',
-                name: hasAce ? `Nut Flush Draw (${suitSymbol})` : `Flush Draw (${suitSymbol})`,
+                name: hasNut ? `Nut Flush Draw (${suitById(s).symbol})` : `Flush Draw (${suitById(s).symbol})`,
                 suitId: s,
-                outsCount: 9,
-                description: `9 ${suitName} remaining in deck`
+                outsCount: outs,
+                description: `${outs} ${suitById(s).name} remaining in deck`
             });
         }
     }
 
     // --- Straight Draw Detection ---
-    const currentRanks = new Set();
-    heroCards.forEach(c => currentRanks.add(c.rankValue));
-    boardCards.forEach(c => currentRanks.add(c.rankValue));
-
-    // Only report straight draws if current hand doesn't already have a straight
+    // Only report straight draws if current hand doesn't already have a straight or better
     if (currentEval.category < 5) {
+        const allRanks = new Set([...heroRanks, ...boardRanks]);
         const straightOuts = new Set();
 
-        // Test each missing rank from 2 to 14 to see if it completes a 5-card straight
+        // A missing rank is a straight out only if Hero's hole cards make the straight
+        // (higher than any straight the board alone would show with that card).
         for (let candidate = 2; candidate <= 14; candidate++) {
-            if (currentRanks.has(candidate)) continue;
-            const testSet = new Set(currentRanks);
-            testSet.add(candidate);
-
-            let mask = 0;
-            testSet.forEach(r => {
-                mask |= (1 << r);
-                if (r === 14) mask |= (1 << 1);
-            });
-
-            for (let high = 5; high <= 14; high++) {
-                const target = (0x1F << (high - 4));
-                if ((mask & target) === target) {
-                    straightOuts.add(candidate);
-                    break;
-                }
-            }
+            if (allRanks.has(candidate)) continue;
+            const withHero = findStraightHighRank([...allRanks, candidate]);
+            if (withHero === 0) continue;
+            const boardOnly = findStraightHighRank([...boardRanks, candidate]);
+            if (withHero > boardOnly) straightOuts.add(candidate);
         }
 
-        // Check if 4 consecutive ranks are present with both ends open (OESD)
+        // Open-ended: four consecutive ranks (Ace may play low) with both ends being outs.
+        // r is the low end; r = 1 means the Ace playing low (A-2-3-4-5).
         let isOESD = false;
-        for (let r = 3; r <= 10; r++) {
-            if (currentRanks.has(r) && currentRanks.has(r + 1) && currentRanks.has(r + 2) && currentRanks.has(r + 3)) {
+        const hasRank = (r) => allRanks.has(r === 1 ? 14 : r);
+        for (let r = 1; r <= 9; r++) {
+            const lowEnd = r === 1 ? 14 : r;
+            if (hasRank(r + 1) && hasRank(r + 2) && hasRank(r + 3) && hasRank(r + 4) &&
+                straightOuts.has(lowEnd) && straightOuts.has(r + 5)) {
                 isOESD = true;
                 break;
             }
         }
 
+        const straightOutsCount = [...straightOuts].reduce((n, r) => n + liveCardsOfRank(r), 0);
+
         if (isOESD) {
             draws.push({
                 type: 'OESD',
                 name: 'Open-Ended Straight Draw',
-                outsCount: 8,
-                description: '8 cards to complete straight (open at both ends)'
+                outsCount: straightOutsCount,
+                description: `${straightOutsCount} cards to complete straight (open at both ends)`
             });
-        } else if (straightOuts.size === 2) {
+        } else if (straightOuts.size >= 2) {
             draws.push({
                 type: 'DOUBLE_GUTSHOT',
                 name: 'Double Gutshot Draw',
-                outsCount: 8,
-                description: '8 cards to complete straight (two inside gaps)'
+                outsCount: straightOutsCount,
+                description: `${straightOutsCount} cards to complete straight (two inside gaps)`
             });
         } else if (straightOuts.size === 1) {
-            const rankVal = [...straightOuts][0];
-            const rankName = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'][rankVal - 2];
+            const rankName = rankSymbol([...straightOuts][0]);
             draws.push({
                 type: 'GUTSHOT',
                 name: `Gutshot Straight Draw (${rankName})`,
-                outsCount: 4,
-                description: `4 ${rankName}s to complete inside straight`
+                outsCount: straightOutsCount,
+                description: `${straightOutsCount} ${rankName}s to complete inside straight`
             });
         }
     }
 
     // --- Overcards Detection ---
+    // Only when Hero has no pair of their own (an overpair is not "overcards")
     const maxBoardRank = Math.max(...boardCards.map(c => c.rankValue));
     const overcards = heroCards.filter(c => c.rankValue > maxBoardRank);
-    if (currentEval.category <= 2 && overcards.length > 0) {
+    if (!heroHasPair && currentEval.category <= 2 && overcards.length > 0) {
+        const outs = overcards.reduce((n, c) => n + liveCardsOfRank(c.rankValue), 0);
         if (overcards.length === 2) {
             draws.push({
                 type: 'TWO_OVERCARDS',
                 name: `Two Overcards (${overcards[0].rankSymbol}${overcards[1].rankSymbol})`,
-                outsCount: 6,
-                description: '6 outs to hit top pair (3 of each overcard)'
+                outsCount: outs,
+                description: `${outs} outs to hit top pair`
             });
-        } else if (overcards.length === 1 && currentEval.category === 1) {
+        } else {
             draws.push({
                 type: 'ONE_OVERCARD',
                 name: `One Overcard (${overcards[0].rankSymbol})`,
-                outsCount: 3,
-                description: '3 outs to hit top pair'
+                outsCount: outs,
+                description: `${outs} outs to hit top pair`
             });
         }
     }
 
     // --- Set / Trips Mining ---
-    const isPocketPair = heroCards[0].rankValue === heroCards[1].rankValue;
-    if (isPocketPair && currentEval.category === 2) {
-        draws.push({
-            type: 'SET_MINING',
-            name: `Set Outs (${heroCards[0].rankSymbol})`,
-            outsCount: 2,
-            description: '2 outs to hit Three of a Kind (Set)'
-        });
+    if (isPocketPair && !boardRanks.has(heroCards[0].rankValue) && currentEval.category <= 3) {
+        const outs = liveCardsOfRank(heroCards[0].rankValue);
+        if (outs > 0) {
+            draws.push({
+                type: 'SET_MINING',
+                name: `Set Outs (${heroCards[0].rankSymbol})`,
+                outsCount: outs,
+                description: `${outs} outs to hit Three of a Kind (Set)`
+            });
+        }
     }
 
-    // 2. Identify all actual outs among remaining cards
-    // An out is any remaining card that improves Hero's category or score above current hand
+    // 2. Identify all actual outs among remaining cards.
+    // A card is an out when it improves Hero's hand category AND increases Hero's lead
+    // over the board. Cards that only pair or complete the board improve every player
+    // equally and are not outs.
+    const currentLead = heroLeadOverBoard(currentEval, partialStrength(boardCardIds), boardCardIds.length);
     const winningOuts = [];
     for (let i = 0; i < remainingDeck.length; i++) {
         const cardId = remainingDeck[i];
-        const nextHand = [...currentHand, cardId];
-        const nextEval = evaluateHand(nextHand);
+        const nextEval = evaluateHand([...currentHand, cardId]);
+        if (nextEval.category <= currentEval.category) continue;
 
-        // Card improves hand category or improves significant made score
-        if (nextEval.category > currentEval.category) {
+        const nextBoard = [...boardCardIds, cardId];
+        const nextLead = heroLeadOverBoard(nextEval, partialStrength(nextBoard), nextBoard.length);
+        if (nextLead > currentLead) {
             winningOuts.push({
                 cardId,
                 newCategory: nextEval.category,
@@ -193,16 +244,14 @@ function calculateOutsAndDraws(heroCardIds, boardCardIds, knownOpponentCards = [
     let riverProb = 0;
 
     if (boardCardIds.length === 3) {
-        // On Flop: 47 unknown cards
-        // P(hit on turn) = outs / 47
+        // On Flop: P(hit on turn) = outs / unseen
         turnProb = (uniqueOutsCount / remainingDeckCount) * 100;
-        // P(hit by river) = 1 - ((47 - outs)/47 * (46 - outs)/46)
+        // P(hit by river) = 1 - P(miss turn) * P(miss river)
         const missTurn = (remainingDeckCount - uniqueOutsCount) / remainingDeckCount;
         const missRiver = (remainingDeckCount - 1 - uniqueOutsCount) / (remainingDeckCount - 1);
         riverProb = (1 - (missTurn * missRiver)) * 100;
     } else if (boardCardIds.length === 4) {
-        // On Turn: 46 unknown cards
-        // P(hit on river) = outs / 46
+        // On Turn: P(hit on river) = outs / unseen
         turnProb = 0; // Turn already dealt
         riverProb = (uniqueOutsCount / remainingDeckCount) * 100;
     }
@@ -213,6 +262,7 @@ function calculateOutsAndDraws(heroCardIds, boardCardIds, knownOpponentCards = [
         draws,
         outs: winningOuts,
         outsCount: uniqueOutsCount,
+        unseenCount: remainingDeckCount,
         turnProb: Math.min(100, Math.max(0, turnProb)),
         riverProb: Math.min(100, Math.max(0, riverProb))
     };

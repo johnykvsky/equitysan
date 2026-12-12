@@ -1,0 +1,196 @@
+/**
+ * Pure (DOM-free) table logic used by app.js: board assembly, simulation job planning,
+ * share-link encoding/decoding and pot odds. Kept separate so it can be unit tested.
+ */
+
+if (typeof require !== 'undefined') {
+    var { cardToCode, parseCard } = require('./cards');
+}
+
+const DEFAULT_NUM_PLAYERS = 6;
+
+function emptyBoard() {
+    return { flop: [null, null, null], turn: [null], river: [null] };
+}
+
+/**
+ * Splits the entered board into:
+ *  - known:  every card on the table (all of them are dead and all of them play)
+ *  - street: the cards forming a complete street sequence (flop, then turn, then river)
+ *  - isCleanStreet: true when no card sits on an unfinished street
+ *    (e.g. 2 flop cards, or a turn card without a full flop)
+ */
+function collectBoard(boardCards) {
+    const { flop, turn, river } = boardCards;
+    const known = [...flop, turn[0], river[0]].filter(c => c !== null);
+    const street = [];
+    if (flop.every(c => c !== null)) {
+        street.push(...flop);
+        if (turn[0] !== null) {
+            street.push(turn[0]);
+            if (river[0] !== null) street.push(river[0]);
+        }
+    }
+    return { known, street, isCleanStreet: known.length === street.length };
+}
+
+const STREET_SLOT_BY_LENGTH = { 0: 'preFlop', 3: 'preTurn', 4: 'preRiver', 5: 'river' };
+
+/**
+ * Plans every simulation needed for the current table.
+ * Returns null when Hero has fewer than 2 cards. Otherwise:
+ *  - jobs: ordered [{ key, params }]; 'current' first, then street baselines
+ *  - currentSlot: which street timeline slot the current result fills (null on an unfinished street)
+ *  - board: collectBoard() output
+ */
+function planSimulations({ heroCards, boardCards, opponentCards, numPlayers, burnCards, iterations }) {
+    if (heroCards[0] === null || heroCards[1] === null) return null;
+
+    const board = collectBoard(boardCards);
+    const base = {
+        heroCards: [heroCards[0], heroCards[1]],
+        opponentCards: opponentCards.slice(0, numPlayers - 1).map(hand => hand.filter(c => c !== null)),
+        numPlayers,
+        burnCards,
+        iterations
+    };
+
+    const currentSlot = board.isCleanStreet ? STREET_SLOT_BY_LENGTH[board.street.length] : null;
+    const jobs = [{ key: 'current', params: { ...base, communityCards: board.known } }];
+
+    // Baselines for earlier streets, so the timeline can show street-by-street changes
+    const baselines = [
+        { key: 'preFlop', needed: 0, show: board.known.length > 0 },
+        { key: 'preTurn', needed: 3, show: board.street.length >= 3 },
+        { key: 'preRiver', needed: 4, show: board.street.length >= 4 }
+    ];
+    baselines.forEach(({ key, needed, show }) => {
+        if (show && key !== currentSlot) {
+            jobs.push({ key, params: { ...base, communityCards: board.street.slice(0, needed) } });
+        }
+    });
+
+    return { jobs, currentSlot, board };
+}
+
+/**
+ * Builds the share-link hash ("#hero=As,Kd&board=...") for a table state.
+ * Returns '' when Hero has no cards at all.
+ */
+function buildShareHash({ heroCards, boardCards, opponentCards, numPlayers, pot, call }) {
+    if (heroCards[0] === null && heroCards[1] === null) return '';
+
+    const parts = [];
+    if (heroCards[0] !== null && heroCards[1] !== null) {
+        parts.push(`hero=${cardToCode(heroCards[0])},${cardToCode(heroCards[1])}`);
+    }
+
+    // Board is positional (flop1,flop2,flop3,turn,river) so gaps survive a round trip
+    const slots = [...boardCards.flop, boardCards.turn[0], boardCards.river[0]];
+    let last = slots.length - 1;
+    while (last >= 0 && slots[last] === null) last--;
+    if (last >= 0) {
+        parts.push(`board=${slots.slice(0, last + 1).map(c => (c === null ? '' : cardToCode(c))).join(',')}`);
+    }
+
+    opponentCards.slice(0, numPlayers - 1).forEach((opp, i) => {
+        if (opp[0] !== null || opp[1] !== null) {
+            const c1 = opp[0] !== null ? cardToCode(opp[0]) : '';
+            const c2 = opp[1] !== null ? cardToCode(opp[1]) : '';
+            parts.push(`opp${i}=${c1},${c2}`);
+        }
+    });
+
+    if (numPlayers !== DEFAULT_NUM_PLAYERS) parts.push(`p=${numPlayers}`);
+    if (pot) parts.push(`pot=${pot}`);
+    if (call) parts.push(`call=${call}`);
+
+    return '#' + parts.join('&');
+}
+
+/**
+ * Parses a share-link hash into a complete table state. Anything missing takes its
+ * default, so applying the result replaces the whole table. Unreadable cards and cards
+ * that already appeared earlier in the link are dropped and listed in `rejected`.
+ */
+function parseShareHash(hash) {
+    const params = new URLSearchParams((hash || '').replace(/^#/, ''));
+    const used = new Set();
+    const rejected = [];
+
+    const take = (code) => {
+        if (!code) return null;
+        const card = parseCard(code);
+        if (!card || used.has(card.id)) {
+            rejected.push(code);
+            return null;
+        }
+        used.add(card.id);
+        return card.id;
+    };
+
+    let numPlayers = DEFAULT_NUM_PLAYERS;
+    if (params.has('p')) {
+        const p = Number(params.get('p'));
+        if (Number.isInteger(p) && p >= 2 && p <= 10) numPlayers = p;
+    }
+
+    const heroCards = [null, null];
+    if (params.has('hero')) {
+        const codes = params.get('hero').split(',');
+        heroCards[0] = take(codes[0]);
+        heroCards[1] = take(codes[1]);
+    }
+
+    const boardCards = emptyBoard();
+    if (params.has('board')) {
+        const codes = params.get('board').split(',');
+        boardCards.flop = [take(codes[0]), take(codes[1]), take(codes[2])];
+        boardCards.turn = [take(codes[3])];
+        boardCards.river = [take(codes[4])];
+    }
+
+    const opponentCards = [];
+    for (let i = 0; i < numPlayers - 1; i++) {
+        if (params.has(`opp${i}`)) {
+            const codes = params.get(`opp${i}`).split(',');
+            opponentCards.push([take(codes[0]), take(codes[1])]);
+        } else {
+            opponentCards.push([null, null]);
+        }
+    }
+
+    const amount = (key) => {
+        if (!params.has(key)) return '';
+        const raw = params.get(key).trim();
+        const n = Number(raw);
+        return raw !== '' && Number.isFinite(n) && n >= 0 ? raw : '';
+    };
+
+    return { numPlayers, heroCards, boardCards, opponentCards, pot: amount('pot'), call: amount('call'), rejected };
+}
+
+/**
+ * Pot odds and call/fold decision.
+ * @param {number} pot - pot size including the bet Hero faces
+ * @param {number} call - amount Hero must call
+ * @param {number|null} equityPct - Hero's equity, or null when no result is available yet
+ */
+function computePotOdds(pot, call, equityPct) {
+    if (!Number.isFinite(pot) || !Number.isFinite(call) || pot <= 0 || call <= 0) {
+        return { valid: false };
+    }
+    const totalPotAfterCall = pot + call;
+    const requiredEquityPct = (call / totalPotAfterCall) * 100;
+    const result = { valid: true, ratio: pot / call, requiredEquityPct, ev: null, decision: null };
+
+    if (equityPct !== null && equityPct !== undefined && Number.isFinite(equityPct)) {
+        result.ev = (equityPct / 100) * totalPotAfterCall - call;
+        result.decision = equityPct >= requiredEquityPct ? 'call' : 'fold';
+    }
+    return result;
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { collectBoard, planSimulations, buildShareHash, parseShareHash, computePotOdds, emptyBoard, DEFAULT_NUM_PLAYERS };
+}
