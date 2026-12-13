@@ -17,6 +17,7 @@
 - [Project Structure](#project-structure)
 - [Running Locally](#running-locally)
 - [Versioning](#versioning)
+- [Share Link Format (for AI / Table Photos)](#share-link-format-for-ai--table-photos)
 
 ---
 
@@ -313,3 +314,21 @@ The suites above test the engine and logic but never open the page. These checks
 7. **Table Logic & Randomness** (`test/tableLogic.test.js`): Unfinished streets, street exclusions (order rules and checkbox states), hero/opponent swap, simulation planning, card slot IDs, share-link round trips for every player count and seat layout (half-filled hands, no Hero cards), duplicate and extra-seat rejection, pot odds (including drawing dead), chi-square uniformity of the RNG and shuffle, and the app version format.
 8. **Simulation Controller** (`test/simController.test.js`): With a fake worker: results from outdated runs are dropped, busy workers are replaced, cancellation, worker crashes fall back to the main thread.
 9. **Browser Script Loading** (`test/scripts.test.js`): Loads the page's and the worker's scripts into one shared global scope (as browsers do) to catch load-order and redeclaration errors, runs the worker message protocol, and checks every test file is wired into `run-all.js` and the dashboard.
+
+---
+
+## 🔗 Share Link Format (for AI / Table Photos)
+
+A whole table fits in the URL hash, so anyone can take a photo of the table, send it to an AI with *"use this app to calculate equity"*, and get back a link that opens the hand ready to calculate:
+
+```
+https://<app address>/#hero=As,Kd&board=9s,7c,2d,10h&opp0=Qh,Qc&p=4&pot=100&call=25
+```
+
+- **Cards**: rank `2`–`9`, `10` (or `T`), `J`, `Q`, `K`, `A` + suit `s`, `h`, `d`, `c` (e.g. `As`, `10h`).
+- `hero`: your two cards. `board`: up to 5 cards in order flop, flop, flop, turn, river.
+- `opp0`, `opp1`, …: known opponent cards (optional; leave out unknown hands).
+- `p`: players at the table, 2–10 (default 6). `pot` / `call`: pot size including the bet, and the bet to call (optional).
+- `ex=flop|turn|river`: ignore that street and every later one (optional).
+
+The same format is shown at the bottom of the page.

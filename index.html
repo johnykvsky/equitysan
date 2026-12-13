@@ -336,6 +336,23 @@
             </div>
         </div>
     </div>
+
+        <!-- Share link format: lets anyone (or an AI reading a table photo) build a link to this app -->
+        <details class="link-format">
+            <summary>How share links are built (for AI / table photos)</summary>
+            <p>
+                Take a photo of the table, send it to an AI with <em>"use this app to calculate equity"</em> and this page's
+                address. The AI reads the cards and opens this page with them after <code>#</code>:
+            </p>
+            <pre>#hero=As,Kd&amp;board=9s,7c,2d,10h&amp;opp0=Qh,Qc&amp;p=4&amp;pot=100&amp;call=25</pre>
+            <ul>
+                <li><b>Cards</b>: rank <code>2–9</code>, <code>10</code> (or <code>T</code>), <code>J Q K A</code> + suit <code>s h d c</code>, e.g. <code>As</code>, <code>10h</code>.</li>
+                <li><code>hero</code>: your two cards. <code>board</code>: up to 5 cards in order flop, flop, flop, turn, river.</li>
+                <li><code>opp0</code>, <code>opp1</code>, …: known opponent cards (optional; leave out unknown hands).</li>
+                <li><code>p</code>: players at the table, 2–10 (default 6). <code>pot</code> / <code>call</code>: pot size incl. bet and the bet to call (optional).</li>
+                <li><code>ex=flop|turn|river</code>: ignore that street and later ones (optional).</li>
+            </ul>
+        </details>
     </main>
 
     <!-- Toast Notification -->
