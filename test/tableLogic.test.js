@@ -271,6 +271,40 @@
 
         suite.assertEqual(computePotOdds(100, 25, null).decision, null, 'No equity result yet: no decision');
         suite.assertEqual(computePotOdds(100, 25, 20).decision, 'call', 'Exactly the required equity: call (break-even)');
+        suite.assertEqual(computePotOdds(100, 25, 20).ev, 0, 'Exactly the required equity: EV is exactly 0');
+
+        // Pot 0.2 + call 0.1: required = 1/3. Floating-point noise must not flip the EV sign or the decision.
+        const third = computePotOdds(0.2, 0.1, 100 / 3);
+        suite.assertEqual(third.ev, 0, 'Break-even with non-representable amounts: EV snaps to 0');
+        suite.assertEqual(third.decision, 'call', 'Break-even with non-representable amounts: call');
+
+        // Decision and EV sign always agree, and match the textbook formulas
+        let consistent = true;
+        for (const [pot, call] of [[100, 25], [37, 13], [0.3, 0.1], [1000, 999], [5, 50]]) {
+            for (let eq = 0; eq <= 100; eq += 0.5) {
+                const r = computePotOdds(pot, call, eq);
+                const req = call / (pot + call) * 100;
+                const ev = eq / 100 * (pot + call) - call;
+                if (Math.abs(r.requiredEquityPct - req) > 1e-9 || Math.abs(r.ev - ev) > 1e-9 || Math.abs(r.ratio - pot / call) > 1e-12 ||
+                    (r.decision === 'call') !== (r.ev >= 0)) consistent = false;
+            }
+        }
+        suite.assert(consistent, 'Ratio, required equity and EV match the formulas; decision always follows the EV sign');
+
+        const bigBet = computePotOdds(150, 100, 35);
+        suite.assertCloseTo(bigBet.requiredEquityPct, 40, 1e-12, 'Pot 150 (incl. bet) facing 100: need 100 / 250 = 40%');
+        suite.assertEqual(bigBet.decision, 'fold', '35% equity vs 40% required: fold');
+        suite.assertCloseTo(bigBet.ev, -12.5, 1e-12, 'EV = 0.35 x 250 - 100 = -12.50');
+        suite.assertEqual(computePotOdds(-100, 25, 50).valid, false, 'Negative pot is invalid');
+        suite.assertEqual(computePotOdds(Infinity, 25, 50).valid, false, 'Infinite pot is invalid');
+
+        // Monte Carlo margin of error: a decision inside the margin is a close call
+        suite.assertEqual(computePotOdds(100, 25, 20.3, 0.4).closeCall, true, '20.3% ±0.4% vs 20% required: close call');
+        suite.assertEqual(computePotOdds(100, 25, 19.7, 0.4).closeCall, true, '19.7% ±0.4% vs 20% required: close call');
+        suite.assertEqual(computePotOdds(100, 25, 20.5, 0.4).closeCall, false, '20.5% ±0.4% vs 20% required: clear call');
+        suite.assertEqual(computePotOdds(100, 25, 20.3, 0).closeCall, false, 'Exact result (no margin) is never a close call');
+        suite.assertEqual(computePotOdds(100, 25, 20, 0.4).closeCall, false, 'Exact break-even is reported as break-even, not a close call');
+        suite.assertEqual(computePotOdds(100, 25, 19.7, 0.4).decision, 'fold', 'A close call still carries the best-estimate decision');
 
         suite.section('Table Logic: Card Slot IDs');
 

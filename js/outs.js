@@ -227,8 +227,17 @@ function calculateOutsAndDraws(heroCardIds, boardCardIds, knownOpponentCards = [
         if (nextEval.category <= currentEval.category) continue;
 
         const nextBoard = [...boardCardIds, cardId];
-        const nextLead = heroLeadOverBoard(nextEval, partialStrength(nextBoard), nextBoard.length);
-        if (nextLead > currentLead) {
+        // Going from high card to one pair counts only for top pair (the overcard outs);
+        // pairing a hole card below the board's top card rarely wins and is not an out
+        if (nextEval.category === 2 && rankOf(cardId) < Math.max(...nextBoard.map(rankOf))) continue;
+
+        const boardStrength = partialStrength(nextBoard);
+        const nextLead = heroLeadOverBoard(nextEval, boardStrength, nextBoard.length);
+        // The card completes a straight or better on the board itself, but Hero's hole cards
+        // make a higher one (e.g. A A on 9-T-J-Q, river K): Hero improves and beats the board
+        const beatsMadeBoard = nextBoard.length === 5 && boardStrength.category >= 5 &&
+            nextEval.category === boardStrength.category && nextEval.score > boardStrength.score;
+        if (nextLead > currentLead || beatsMadeBoard) {
             winningOuts.push({
                 cardId,
                 newCategory: nextEval.category,

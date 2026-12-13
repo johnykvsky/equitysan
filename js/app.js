@@ -7,7 +7,7 @@
 (function () {
     const state = {
         numPlayers: DEFAULT_NUM_PLAYERS,
-        iterations: 5000,
+        iterations: MONTE_CARLO_TRIALS,
         burnCards: true,
         heroCards: [null, null],
         boardCards: emptyBoard(),
@@ -131,6 +131,8 @@
 
         state.currentPlan = plan;
         state.streetResults = emptyStreetResults();
+        // The previous equity belongs to the old table: never advise on it while recalculating
+        potOdds.setEquity(null, { pending: true });
         results.setStatus('Simulating...');
         sim.run(plan.jobs);
     }
@@ -159,7 +161,7 @@
             board: plan ? plan.board : collectBoard(analysisTable().boardCards)
         });
         outsPanel.update(analysisTable());
-        potOdds.setEquity(currentResults.hero.equityPct);
+        potOdds.setEquity(currentResults.hero.equityPct, { marginPct: currentResults.hero.equityMarginPct });
         exportStateToUrl();
 
         // Fill the street timeline slot for the current board
@@ -240,12 +242,13 @@
             onFinish: () => results.clearProgress(),
             onError: (statusText) => {
                 results.clearProgress();
+                potOdds.setEquity(null);
                 results.setStatus(statusText);
             }
         });
         results = createResultsPanel();
         outsPanel = createOutsPanel();
-        potOdds = createPotOddsPanel();
+        potOdds = createPotOddsPanel({ onInputsChange: () => exportStateToUrl() });
         shareDialog = createShareDialog({
             getShareUrl: () => {
                 exportStateToUrl();

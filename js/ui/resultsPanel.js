@@ -29,6 +29,8 @@ function createResultsPanel() {
     };
 
     const pct = (n) => `${n.toFixed(1)}%`;
+    /** Tiny but possible probabilities read "<0.1%" rather than a misleading "0.0%". */
+    const pctDist = (n) => (n > 0 && n < 0.05 ? '<0.1%' : pct(n));
 
     function setStatus(text) {
         el.status.textContent = text;
@@ -86,7 +88,7 @@ function createResultsPanel() {
         el.preFlop.delta.className = 'step-delta neutral';
         el.streets.forEach(setStepIdle);
 
-        if (el.trialsBadge) el.trialsBadge.textContent = '5,000 Trials';
+        if (el.trialsBadge) el.trialsBadge.textContent = `${MONTE_CARLO_TRIALS.toLocaleString()} Trials`;
         renderEmptyHandDistribution();
     }
 
@@ -130,7 +132,7 @@ function createResultsPanel() {
             const pctEl = byId(`pct-cat-${cat}`);
             if (bar && pctEl) {
                 bar.style.width = pct(dist.pct);
-                pctEl.textContent = pct(dist.pct);
+                pctEl.textContent = pctDist(dist.pct);
             }
         }
 
@@ -138,7 +140,7 @@ function createResultsPanel() {
             el.trialsBadge.textContent = `Exact (${results.iterations.toLocaleString()} Runouts)`;
             el.status.textContent = 'Exact Math';
         } else {
-            el.trialsBadge.textContent = `${results.iterations.toLocaleString()} Trials`;
+            el.trialsBadge.textContent = `${results.iterations.toLocaleString()} Trials (±${Math.max(hero.equityMarginPct, 0.1).toFixed(1)}%)`;
             el.status.textContent = 'Calculated';
         }
         if (!board.isCleanStreet) {
@@ -146,10 +148,12 @@ function createResultsPanel() {
         }
     }
 
-    function formatDelta(element, delta) {
+    /** Change between two equities, taken from the rounded figures shown so the arithmetic adds up. */
+    function formatDelta(element, from, to) {
+        const delta = (Math.round(to * 10) - Math.round(from * 10)) / 10;
         const sign = delta > 0 ? '+' : '';
         element.textContent = `${sign}${delta.toFixed(1)}%`;
-        if (Math.abs(delta) < 0.1) {
+        if (delta === 0) {
             element.className = 'step-delta neutral';
         } else if (delta > 0) {
             element.className = 'step-delta positive';
@@ -181,7 +185,7 @@ function createResultsPanel() {
             const prev = streetResults[step.prevKey];
             if (boardLen >= step.len && res && prev) {
                 step.value.textContent = pct(res.hero.equityPct);
-                formatDelta(step.delta, res.hero.equityPct - prev.hero.equityPct);
+                formatDelta(step.delta, prev.hero.equityPct, res.hero.equityPct);
                 step.sub.textContent = `${step.label}: ${madeHand(step.len)}`;
                 step.step.classList.toggle('active', boardLen === step.len);
             } else {

@@ -92,7 +92,7 @@ function runScriptsTests(suite) {
     const types = posted.filter(m => m.type !== 'PROGRESS').map(m => `${m.type}${m.key ? ':' + m.key : ''}`);
     suite.assertEqual(types.join(), 'JOB_RESULT:current,JOB_RESULT:preFlop,DONE', 'Worker answers with one result per job, then DONE');
     suite.assert(posted.every(m => m.id === 7), 'Every worker message carries the request id');
-    suite.assertCloseTo(posted[0].results.hero.winPct, 95.45, 0.01, 'Worker result is correct (AA vs KK on Qs Jd 2c 3h: 42/44)');
+    suite.assertCloseTo(posted.find(m => m.type === 'JOB_RESULT').results.hero.winPct, 95.45, 0.01, 'Worker result is correct (AA vs KK on Qs Jd 2c 3h: 42/44)');
 
     posted.length = 0;
     worker.onmessage({ data: { id: 8, type: 'SIMULATE_JOBS', jobs: [{ key: 'current', params: { heroCards: [] } }] } });

@@ -9,6 +9,9 @@ if (typeof require !== 'undefined') {
 
 const DEFAULT_NUM_PLAYERS = 6;
 
+/** Monte Carlo trials per calculation: 95% margin of error at most about ±0.44% (see README). */
+const MONTE_CARLO_TRIALS = 50000;
+
 function emptyBoard() {
     return { flop: [null, null, null], turn: [null], river: [null] };
 }
@@ -259,25 +262,34 @@ function parseShareHash(hash) {
  * @param {number} pot - pot size including the bet Hero faces
  * @param {number} call - amount Hero must call
  * @param {number|null} equityPct - Hero's equity, or null when no result is available yet
+ * @param {number} [marginPct=0] - 95% margin of error of the equity (0 for an exact result)
+ * @returns {Object} { valid, ratio, requiredEquityPct, ev, decision, closeCall } where closeCall
+ *   is true when the required equity lies within the equity's margin of error, so a
+ *   Monte Carlo result cannot tell a call from a fold
  */
-function computePotOdds(pot, call, equityPct) {
+function computePotOdds(pot, call, equityPct, marginPct = 0) {
     if (!Number.isFinite(pot) || !Number.isFinite(call) || pot <= 0 || call <= 0) {
         return { valid: false };
     }
     const totalPotAfterCall = pot + call;
     const requiredEquityPct = (call / totalPotAfterCall) * 100;
-    const result = { valid: true, ratio: pot / call, requiredEquityPct, ev: null, decision: null };
+    const result = { valid: true, ratio: pot / call, requiredEquityPct, ev: null, decision: null, closeCall: false };
 
     if (equityPct !== null && equityPct !== undefined && Number.isFinite(equityPct)) {
-        result.ev = (equityPct / 100) * totalPotAfterCall - call;
-        result.decision = equityPct >= requiredEquityPct ? 'call' : 'fold';
+        let ev = (equityPct / 100) * totalPotAfterCall - call;
+        // Snap floating-point noise at break-even to exactly 0, so the EV sign and the
+        // call/fold decision always agree (e.g. 20% equity vs 20% required is EV 0, a call)
+        if (Math.abs(ev) < 1e-9 * totalPotAfterCall) ev = 0;
+        result.ev = ev;
+        result.decision = ev >= 0 ? 'call' : 'fold';
+        result.closeCall = ev !== 0 && marginPct > 0 && Math.abs(equityPct - requiredEquityPct) <= marginPct;
     }
     return result;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
-        collectBoard, planSimulations, buildShareHash, parseShareHash, computePotOdds, emptyBoard, DEFAULT_NUM_PLAYERS,
+        collectBoard, planSimulations, buildShareHash, parseShareHash, computePotOdds, emptyBoard, DEFAULT_NUM_PLAYERS, MONTE_CARLO_TRIALS,
         emptyExclusions, normalizeExclusions, effectiveBoard, exclusionControls, swapHeroWithOpponent
     };
 }

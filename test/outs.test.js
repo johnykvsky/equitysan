@@ -127,6 +127,18 @@
         const twoPair = calculateOutsAndDraws(parseHand(['Ah', '9d']), parseHand(['As', '9c', '2d']));
         suite.assertEqual(twoPair.outsCount, 4, 'Top two pair has exactly 4 outs to a full house');
 
+        // Pairing a hole card below the board's top card is not an out (only overcards count)
+        const sixSeven = calculateOutsAndDraws(parseHand(['7s', '6s']), parseHand(['8h', '9c', 'Kd', '2s']));
+        suite.assertEqual(sixSeven.outsCount, 8, '76 on 8-9-K-2: exactly the 8 straight outs (a 7 or 6 makes only bottom pair)');
+        const wheel = calculateOutsAndDraws(parseHand(['Ac', '5c']), parseHand(['4d', '3s', 'Kh']));
+        suite.assertEqual(wheel.outsCount, 7, 'A5 on 4-3-K: 4 deuces + 3 Aces (a 5 makes only bottom pair)');
+        suite.assertEqual(wheel.outsCount, wheel.draws.reduce((n, d) => n + d.outsCount, 0), 'A5 on 4-3-K: outs total matches the listed draws');
+
+        // A card that puts a straight on the board still counts when Hero's hole cards make a higher one
+        const acesBroadway = calculateOutsAndDraws(parseHand(['As', 'Ad']), parseHand(['9h', 'Tc', 'Jd', 'Qs']));
+        suite.assertEqual(acesBroadway.outsCount, 6, 'AA on 9-T-J-Q: 2 Aces (set) + 4 Kings (Hero\'s A-high straight beats the board straight)');
+        suite.assert(outRanks(acesBroadway).has(13) && !outRanks(acesBroadway).has(8), 'AA on 9-T-J-Q: a K is an out, an 8 (board straight Hero cannot beat) is not');
+
         suite.section('Outs & Draws: Overpairs And Board-Only Draws');
 
         // K K on 9 5 2: an overpair, not "two overcards". Only the 2 remaining Kings improve it.

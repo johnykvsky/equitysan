@@ -32,6 +32,8 @@ export async function appScenarios(b, mode) {
     check(s.timeline.every(v => v !== '-%'), 'River: all 4 timeline steps filled', s.timeline);
     check(s.timeline[3] === s.equity, 'River: river step equals the main equity figure', [s.timeline[3], s.equity]);
     check(s.deltas.every(d => /^[+-]?\d+\.\d%$/.test(d)), 'River: every step shows a change', s.deltas);
+    check(s.deltas.every((d, i) => Math.abs(parseFloat(d) - (parseFloat(s.timeline[i + 1]) - parseFloat(s.timeline[i]))) < 1e-9),
+        'River: each change equals the difference of the figures shown', [s.timeline, s.deltas]);
     check(s.hash.includes('hero=As,Kd') && s.hash.includes('pot=100'), 'Shared link: hash kept after calculation', s.hash);
 
     // 1b. Flop: outs panel and flop timeline step
@@ -76,6 +78,41 @@ export async function appScenarios(b, mode) {
     check(s.equity === '0.0%', 'Drawing dead: 0.0% equity', s.equity);
     check(s.evBadge === '-EV Fold', 'Drawing dead: badge says -EV Fold (not "Select Cards")', s.evBadge);
     check(s.ev === '-$25.00', 'Drawing dead: EV is -$25.00', s.ev);
+
+    // 4b. Split pot (royal flush on board): 50% equity vs 50% required is break-even; typing updates the advice and the link
+    await load('#hero=2c,3d&opp0=2h,3s&board=As,Ks,Qs,Js,Ts&p=2&pot=25&call=25');
+    await waitFor(idle);
+    s = await evaluate(snapshot);
+    check(s.equity === '50.0%' && s.evBadge === 'Break-even' && s.ev === '$0.00', 'Split pot: break-even call, EV $0.00', [s.equity, s.evBadge, s.ev]);
+    await evaluate(`(() => { const i = document.getElementById('potSizeInput'); i.value = '75'; i.dispatchEvent(new Event('input')); return true; })()`);
+    s = await evaluate(snapshot);
+    check(await evaluate(text('potReqEquityVal')) === '25.0%' && s.evBadge === '+EV Call' && s.ev === '+$25.00',
+        'Typing a pot: required 25 / 100 = 25%, EV 0.5 x 100 - 25 = +$25.00', [s.evBadge, s.ev]);
+    check(s.hash.includes('pot=75') && s.hash.includes('call=25'), 'Typing a pot: share link updated at once', s.hash);
+
+    // 4c. Monte Carlo result: the badge shows the margin, and a decision inside it is a close call
+    await load('#hero=Ah,Kh&p=6');
+    await waitFor(idle);
+    s = await evaluate(snapshot);
+    check(/^50,000 Trials \(±0\.[1-4]%\)$/.test(s.badge), 'Monte Carlo: 50,000 trials with a margin of at most ±0.4%', s.badge);
+    const setAmounts = (pot, call) => `(() => { for (const [id, v] of [['potSizeInput', '${pot}'], ['callAmountInput', '${call}']]) {
+        const i = document.getElementById(id); i.value = v; i.dispatchEvent(new Event('input')); } return true; })()`;
+    const eq = parseFloat(s.equity);
+    const nearPot = (req) => (1000 * (100 - req) / req).toFixed(2);   // pot that needs `req`% equity, calling 1000
+    await evaluate(setAmounts(nearPot(eq + 0.2), 1000));
+    s = await evaluate(snapshot);
+    check(s.evBadge.startsWith('Close Call (±'), 'Equity within the margin of the required equity: Close Call', [s.equity, s.evBadge]);
+    check(/^\d+\.\d% ±0\.\d%$/.test(await evaluate(text('potHeroEquityVal'))), 'Advisor shows Hero equity with its margin', await evaluate(text('potHeroEquityVal')));
+    await evaluate(setAmounts(nearPot(eq - 5), 1000));
+    s = await evaluate(snapshot);
+    check(s.evBadge === '+EV Call', 'Equity 5% above the required equity: clear +EV Call', [s.equity, s.evBadge]);
+
+    // 4d. Flop heads-up against a random hand is exact now (1,081 runouts x 990 holdings)
+    await load('#hero=Ah,Kh&board=Qh,7h,2c&p=2');
+    await waitFor(`${idle} && ${text('trialsBadge')}.startsWith('Exact')`, 30000);
+    s = await evaluate(snapshot);
+    check(s.badge === 'Exact (1,070,190 Runouts)' && s.status === 'Exact Math', 'Heads-up flop vs a random hand: exact', [s.badge, s.status]);
+    check(s.equity === '72.7%', 'Heads-up flop exact: AhKh on Qh7h2c = 72.7%', s.equity);
 
     // 5. Hash change replaces the table; duplicates are rejected with a message
     await evaluate(`location.hash = '#hero=Qh,Qd&board=Qh,5c,5d'; true`);

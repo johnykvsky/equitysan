@@ -63,10 +63,10 @@
             </div>
 
             <div class="control-group">
-                <div class="sim-info-badge" title="Monte Carlo simulation with 5,000 random plays per calculation">
+                <div class="sim-info-badge" title="Monte Carlo simulation with 50,000 random plays per calculation (exact math when every runout can be counted quickly)">
                     <span class="sim-badge-dot"></span>
                     <span class="sim-info-label">Simulation:</span>
-                    <span class="sim-info-val">5,000 plays</span>
+                    <span class="sim-info-val">50,000 plays</span>
                 </div>
             </div>
 
@@ -278,7 +278,7 @@
             <div class="analytics-card">
                 <div class="analytics-title">
                     <span>Hero Final Hand Probabilities</span>
-                    <span id="trialsBadge" class="panel-status">5,000 Trials</span>
+                    <span id="trialsBadge" class="panel-status">50,000 Trials</span>
                 </div>
 
                 <div class="hand-dist-list" id="handDistList">
@@ -307,7 +307,7 @@
                 </div>
                 <div class="pot-odds-inputs">
                     <div class="pot-input-group">
-                        <label for="potSizeInput">Pot Size ($):</label>
+                        <label for="potSizeInput" title="Everything in the middle, including the bet you are facing">Pot Size incl. Bet ($):</label>
                         <input type="number" id="potSizeInput" placeholder="100" min="0" step="1">
                     </div>
                     <div class="pot-input-group">

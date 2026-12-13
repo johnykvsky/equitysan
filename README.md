@@ -12,7 +12,7 @@
 - [Key Features](#key-features)
 - [How to Use](#how-to-use)
 - [Understanding the Metrics & Results](#understanding-the-metrics--results)
-- [Why 5,000 Plays? (Mathematical & Technical Rationale)](#why-5000-plays-mathematical--technical-rationale)
+- [Why 50,000 Plays? (Mathematical & Technical Rationale)](#why-50000-plays-mathematical--technical-rationale)
 - [Under the Hood: Hand Evaluator & Randomness](#under-the-hood-hand-evaluator--randomness)
 - [Project Structure](#project-structure)
 - [Running Locally](#running-locally)
@@ -57,16 +57,20 @@ This application calculates real-time winning odds, tie probabilities, and total
 6. **Outs & Drawing Odds Detection**:
    - Automatically identifies major draws on the Flop and Turn: Flush Draws (and Nut Flush Draws), Open-Ended Straight Draws (OESD), Double Gutshots, Gutshots, Overcards, and Set Outs.
    - Counts only real outs: cards that improve **your** hand relative to the board. Cards that merely pair or complete the board (helping every player equally) are not counted, and draws that sit entirely on the board are not credited to you.
+   - Pairing a hole card counts only when it makes top pair (overcard outs); a card that puts a straight on the board still counts when your hole cards make a higher straight.
    - Cards you have assigned to opponents are treated as dead, so they never count as outs.
    - Calculates the exact number of outs, the probability of hitting on the next street, and the probability of hitting by the River.
 
 7. **Pot Odds & Call / Fold Decision Advisor**:
    - Enter the current **Pot Size** (including the bet you face) and **Bet to Call** amounts.
    - Instantly calculates Pot Odds ratio (e.g. `4:1`), Required Equity %, and Net Expected Value (EV).
-   - Provides a clear 🟢 **+EV Call** or 🔴 **-EV Fold** recommendation badge (including when you are drawing dead at 0% equity).
+   - Provides a clear 🟢 **+EV Call** or 🔴 **-EV Fold** recommendation badge (including when you are drawing dead at 0% equity), or **Break-even** when the EV rounds to $0.00.
+   - **Close Call (±x%)**: with a Monte Carlo result, Hero's equity is shown with its margin of error (e.g. `31.2% ±0.4%`). When the required equity lies inside that margin, the simulation cannot tell a call from a fold, so the badge says so instead of guessing. Exact results never get this badge.
+   - Formulas: Pot Odds = `pot : call`, Required Equity = `call / (pot + call)`, EV of calling = `equity × (pot + call) − call`. Equity counts split pots as your share of the pot.
+   - While a new result is being calculated the badge reads **Calculating...**, so it never advises on the previous hand.
 
 8. **Exact Enumeration on Flop, Turn & River**:
-   - Switches from Monte Carlo simulation to **100.00% exact combinatorial calculation** whenever the remaining runouts can be enumerated cheaply: on the Flop, Turn or River when every opponent's hand is known, and on the Turn or River heads-up against one random hand.
+   - Switches from Monte Carlo simulation to **100.00% exact combinatorial calculation** whenever the remaining runouts can be enumerated cheaply: on the Flop, Turn or River when every opponent's hand is known, and on the Flop, Turn or River heads-up against one random (or half-known) hand. The heads-up Flop is the largest case: 1,081 runouts × 990 opponent holdings = 1,070,190 showdowns, about half a second in the background worker.
    - Displays an `Exact Math` indicator and the exact number of runouts evaluated.
 
 9. **Shareable Hand URLs**:
@@ -141,12 +145,12 @@ This application calculates real-time winning odds, tie probabilities, and total
 
 ---
 
-## 🎯 Why 5,000 Plays? (Mathematical & Technical Rationale)
+## 🎯 Why 50,000 Plays? (Mathematical & Technical Rationale)
 
-The simulation iterations are fixed at **5,000 plays** because it represents the optimal statistical and computational sweet spot for interactive poker calculators:
+Whenever every remaining runout can be counted in about half a second, Equitysan does that instead (see *Exact Enumeration* above). Everything else, such as pre-flop or any table with two or more random hands, uses a Monte Carlo simulation of **50,000 plays**. Exact math is out of reach there: the Flop against two random hands is already ~480 million showdowns, and pre-flop against one random hand ~1.7 billion.
 
 ### 1. Statistical Precision & Confidence Intervals
-In a Monte Carlo simulation of a Bernoulli trial (win/loss), the **Standard Error (SE)** of the estimated proportion `p` is:
+The **Standard Error (SE)** of an equity estimated from `N` plays is:
 
 ```text
 SE = sqrt(p * (1 - p) / N)
@@ -155,29 +159,21 @@ SE = sqrt(p * (1 - p) / N)
 The maximum variance occurs when `p = 0.5` (a 50/50 coin flip):
 
 ```text
-SE_max = sqrt((0.5 * 0.5) / 5000) = sqrt(0.25 / 5000) ≈ 0.00707 (≈ 0.71%)
+SE_max = sqrt((0.5 * 0.5) / 50000) ≈ 0.00224 (≈ 0.22%)
+Margin of Error (95%, Z ≈ 1.96) = ± 1.96 * 0.22% ≈ ± 0.44%
 ```
 
-Applying the standard **95% confidence interval** (`Z ≈ 1.96`):
-
-```text
-Margin of Error = ± 1.96 * 0.71% ≈ ± 1.39%
-```
-
-* **At 5,000 plays**: The calculated equity is expected to be within **≈ ±1.4%** of the true mathematical value in 95 out of 100 runs.
-* For poker decision-making (pot odds, fold equity, pre-flop and post-flop ranges), an accuracy of ±1.4% is more than sufficient.
+* **At 50,000 plays**: the equity is within **±0.44%** of the true value in 95 out of 100 runs (5,000 plays would give ±1.4%).
+* The app computes the margin of each result from its own data (the variance of Hero's pot share, so split pots count correctly) and shows it in the results badge, e.g. `50,000 Trials (±0.4%)`.
+* The pot odds advisor uses that margin: a decision closer to break-even than the margin is shown as a **Close Call** rather than a confident call or fold.
 
 ### 2. Diminishing Returns of Higher Iterations
-To halve the margin of error (from ±1.4% to ±0.7%), the sample size must be quadrupled (`4 × 5,000 = 20,000` iterations).
-* Increasing to 20,000 or 50,000 iterations provides only marginal visible precision (sub-1% differences), but quadruples CPU cycles, battery consumption on mobile devices, and risks UI stutter.
+Halving the margin needs 4× the plays (200,000 plays for ±0.22%, about 1 second per calculation). Below ±0.5% the remaining uncertainty is smaller than the rounding of most pot-odds decisions, and the Close Call badge covers the rest.
 
 ### 3. Real-Time Performance & Responsiveness
-* A 5,000-iteration run with 10 players (50,000 hand evaluations) takes **about 75 ms** in modern JavaScript engines. Random numbers are drawn from `crypto.getRandomValues()` in batches of 4,096 rather than one call per card swap, which made simulation about 7× faster.
+* A 50,000-play run takes about **120 ms heads-up and 360 ms with 10 players**. Each play shuffles only the cards it deals (a partial Fisher-Yates shuffle, just as random as a full one), and random numbers are drawn from `crypto.getRandomValues()` in batches of 4,096.
 * Each card change runs the current street plus up to three earlier-street baselines for the timeline. All of it runs in a Web Worker, current street first, so the page never freezes and the main numbers appear first. If you change cards mid-calculation, the outdated calculation is stopped and its results are discarded.
-* This allows calculations to feel instantaneous upon card selection without requiring the user to wait or click an extra "run" button.
-
-### 4. Industry Standard
-Major poker equity tools and platforms (such as PokerNews, CardPlayer, and Pokero) standardize on 5,000 iterations for real-time web calculators.
+* Without a Web Worker (opening `index.html` straight from disk in some browsers) the calculation runs on the page itself, which can pause it for a second or two on a large table.
 
 ---
 
@@ -265,7 +261,7 @@ Equitysan uses [semantic versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 
 ## 🧪 Running Unit Tests
 
-The test suite covers 369 test cases across modular test files in the `test/` directory, including edge cases where naive poker calculators typically fail. You can run them in multiple ways:
+The test suite covers 400 test cases across modular test files in the `test/` directory, including edge cases where naive poker calculators typically fail. You can run them in multiple ways:
 
 ### 1. In Any Web Browser (Zero Installation / No Node.js Required)
 - Simply open [**`test/index.html`**](test/index.html) in your browser.
@@ -274,14 +270,14 @@ The test suite covers 369 test cases across modular test files in the `test/` di
 
 ### 2. From the Terminal with Node.js
 ```bash
-# Run all 369 tests:
+# Run all 400 tests:
 node test/run-all.js
 
 # Run individual test suites:
 node test/evaluator.test.js      # 44 tests: Hand hierarchy, kicker disambiguation, 7-card boards
-node test/outs.test.js           # 50 tests: Flush/straight draws, overcards, outs probabilities
-node test/simulator.test.js      # 63 tests: Exact math, split pots & Monte Carlo accuracy
-node test/tableLogic.test.js     # 144 tests: Board assembly, exclusions, hero swap, card slots, share links, pot odds, RNG uniformity
+node test/outs.test.js           # 55 tests: Flush/straight draws, overcards, outs probabilities
+node test/simulator.test.js      # 74 tests: Exact math, split pots, margin of error & Monte Carlo accuracy
+node test/tableLogic.test.js     # 159 tests: Board assembly, exclusions, hero swap, card slots, share links, pot odds, RNG uniformity
 node test/simController.test.js  # 33 tests: Worker lifecycle, stale results, cancellation, fallback
 node test/scripts.test.js        # 35 tests: Page & worker scripts in a shared global scope
 ```

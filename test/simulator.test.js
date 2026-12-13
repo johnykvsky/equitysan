@@ -276,9 +276,28 @@
         suite.assertCloseTo(exTu.hero.equityPct, refExTu.equityPct[0], 1e-9, 'Turn vs random hand: Hero equity matches reference');
         suite.assertCloseTo(exTu.opponents[0].equityPct, refExTu.equityPct[1], 1e-9, 'Turn vs random hand: Opponent equity matches reference');
 
+        // Flop heads-up vs a random hand: 1,081 runouts x 990 holdings = 1,070,190 showdowns.
+        // Reference: every turn card is equally likely, so the flop equity is the plain average of
+        // the exact turn equities (a different enumeration path: one card to come, not two).
+        const exFlopHu = runSimulation({ heroCards: exTuHero, opponentCards: [[]], numPlayers: 2, communityCards: exTuBoard.slice(0, 3) });
+        suite.assertEqual(exFlopHu.isExact, true, 'Flop vs one random hand uses exact enumeration');
+        suite.assertEqual(exFlopHu.iterations, 1070190, 'Flop vs random hand evaluates C(47,2) x C(45,2) = 1,070,190 showdowns');
+        suite.assertEqual(exFlopHu.hero.equityMarginPct, 0, 'Exact result has no margin of error');
+        const flopUsed = new Set([...exTuHero, ...exTuBoard.slice(0, 3)]);
+        const turnCards = Array.from({ length: 52 }, (_, i) => i).filter(c => !flopUsed.has(c));
+        let turnAvg = 0;
+        const progress = [];
+        turnCards.forEach(t => {
+            turnAvg += runSimulation({ heroCards: exTuHero, opponentCards: [[]], numPlayers: 2, communityCards: [...exTuBoard.slice(0, 3), t] }).hero.equityPct / turnCards.length;
+        });
+        suite.assertCloseTo(exFlopHu.hero.equityPct, turnAvg, 1e-9, 'Flop vs random hand: equity equals the average of the 47 exact turn equities');
+        runSimulation({ heroCards: exTuHero, opponentCards: [[]], numPlayers: 2, communityCards: exTuBoard.slice(0, 3) }, f => progress.push(f));
+        suite.assert(progress.length >= 5 && progress.every((f, i) => f > 0 && f < 1 && (i === 0 || f > progress[i - 1])),
+            `Exact enumeration reports rising progress (${progress.length} updates)`);
+
         // Not cheap enough to enumerate: these must stay Monte Carlo
-        suite.assertEqual(runSimulation({ heroCards: exTuHero, opponentCards: [[]], numPlayers: 2, communityCards: exTuBoard.slice(0, 3), iterations: 200 }).isExact,
-            false, 'Flop vs random hand stays Monte Carlo (1M+ showdowns)');
+        suite.assertEqual(runSimulation({ heroCards: exTuHero, opponentCards: [[], []], numPlayers: 3, communityCards: exTuBoard.slice(0, 3), iterations: 200 }).isExact,
+            false, 'Flop vs two random hands stays Monte Carlo (~480M showdowns)');
         suite.assertEqual(runSimulation({ heroCards: exTuHero, opponentCards: [[], []], numPlayers: 3, communityCards: exTuBoard, iterations: 200 }).isExact,
             false, 'Turn vs two random hands stays Monte Carlo');
         suite.assertEqual(runSimulation({ heroCards: exTuHero, opponentCards: [parseHand(['Ks', 'Kd'])], numPlayers: 2, iterations: 200 }).isExact,
@@ -321,9 +340,30 @@
             const r = referenceEquity(halfHero, [[halfOpp[0][0], second]], halfBoard);
             halfShare += r.equityPct[0] * r.total; halfTotal += r.total;
         }
-        const mcHalf = runSimulation({ heroCards: halfHero, opponentCards: halfOpp, numPlayers: 2, communityCards: halfBoard, iterations: MC_ITERS });
-        suite.assertEqual(mcHalf.isExact, false, 'Opponent with 1 known card uses Monte Carlo');
+        const mcHalf = runSimulation({ heroCards: halfHero, opponentCards: halfOpp, numPlayers: 2, communityCards: halfBoard, iterations: MC_ITERS, exactEnumeration: false });
         suite.assertCloseTo(mcHalf.hero.equityPct, halfShare / halfTotal, tol, 'Opponent with 1 known card: MC Hero equity within tolerance of exact');
+        const exHalf = runSimulation({ heroCards: halfHero, opponentCards: halfOpp, numPlayers: 2, communityCards: halfBoard });
+        suite.assertEqual(exHalf.isExact, true, 'Heads-up, opponent with 1 known card: exact enumeration');
+        suite.assertEqual(exHalf.iterations, 45 * 44, 'Opponent with 1 known card on the turn: 45 rivers x 44 second cards');
+        suite.assertCloseTo(exHalf.hero.equityPct, halfShare / halfTotal, 1e-9, 'Opponent with 1 known card: exact equity matches reference');
+
+        suite.section('Simulation: Margin of Error');
+
+        // Heads-up a runout's share is 1 (win), 1/2 (split) or 0, so the variance is win + tie/4 - p^2;
+        // with no splits this is the textbook 1.96 x sqrt(p(1 - p) / N)
+        const hu = mcTuUnknown.hero;
+        const p = hu.equityPct / 100;
+        const huVariance = hu.winPct / 100 + hu.tiePct / 400 - p * p;
+        suite.assertCloseTo(hu.equityMarginPct, 1.96 * Math.sqrt(huVariance / MC_ITERS) * 100, 1e-9,
+            `Monte Carlo margin = 1.96 x standard error of the pot share (${hu.equityMarginPct.toFixed(3)}%)`);
+        suite.assert(hu.equityMarginPct <= 1.96 * Math.sqrt(0.25 / MC_ITERS) * 100 + 1e-12, 'Margin never exceeds the p = 50% worst case');
+        // Royal flush on the board: every deal is a 50/50 split, so the equity has no variance
+        const chop = runSimulation({ heroCards: parseHand(['2c', '3d']), opponentCards: [[]], numPlayers: 2,
+            communityCards: parseHand(['As', 'Ks', 'Qs', 'Js', 'Ts']), iterations: 2000, exactEnumeration: false });
+        suite.assertEqual(chop.hero.equityMarginPct, 0, 'A guaranteed split pot has a zero margin of error (split shares are counted, not wins)');
+        const big = runSimulation({ heroCards: parseHand(['Ah', 'Kh']), numPlayers: 6, iterations: 50000 });
+        suite.assert(big.hero.equityMarginPct > 0 && big.hero.equityMarginPct <= 0.44,
+            `50,000 trials: margin within ±0.44% (Got: ±${big.hero.equityMarginPct.toFixed(3)}%)`);
 
         suite.section('Simulation: Invariants');
 

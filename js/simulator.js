@@ -4,8 +4,14 @@
 
 if (typeof require !== 'undefined') {
     var { evaluateHand } = require('./evaluator');
-    var { secureShuffle } = require('./random');
+    var { secureRandomInt } = require('./random');
 }
+
+/** z for a two-sided 95% confidence interval. */
+const CONFIDENCE_Z = 1.96;
+
+/** Largest number of showdowns an exact enumeration may evaluate (~0.5 s; see canExactEnumerate). */
+const MAX_EXACT_SHOWDOWNS = 1200000;
 
 /**
  * Creates an empty statistics accumulator.
@@ -18,6 +24,7 @@ function createStats(totalOpponents) {
         heroTies: 0,
         heroLosses: 0,
         heroShare: 0,
+        heroShareSq: 0, // sum of squared per-runout pot shares, for the margin of error
         oppWins: new Array(totalOpponents).fill(0),
         oppTies: new Array(totalOpponents).fill(0),
         oppShares: new Array(totalOpponents).fill(0),
@@ -48,6 +55,7 @@ function settleShowdown(heroScore, oppScores, stats, weight = 1) {
         if (winners === 1) stats.heroWins += weight;
         else stats.heroTies += weight;
         stats.heroShare += share;
+        stats.heroShareSq += share / winners;
     } else {
         stats.heroLosses += weight;
     }
@@ -81,6 +89,15 @@ function buildResults(stats, total, isExact) {
         };
     }
 
+    // 95% margin of error of Hero's equity: 0 when exact. Uses the sample variance of the
+    // per-runout pot share (1, 1/N or 0), so split pots are accounted for.
+    let equityMarginPct = 0;
+    if (!isExact && total > 0) {
+        const mean = stats.heroShare / total;
+        const variance = Math.max(0, stats.heroShareSq / total - mean * mean);
+        equityMarginPct = CONFIDENCE_Z * Math.sqrt(variance / total) * 100;
+    }
+
     return {
         isExact,
         iterations: total,
@@ -89,6 +106,7 @@ function buildResults(stats, total, isExact) {
             tiePct: pct(stats.heroTies),
             lossPct: pct(stats.heroLosses),
             equityPct: pct(stats.heroShare),
+            equityMarginPct,
             handDistribution
         },
         opponents: oppResults
@@ -151,7 +169,7 @@ function runSimulation({
             totalOpponents,
             communityCards,
             baseRemainingDeck
-        });
+        }, onProgress);
     }
 
     const stats = createStats(totalOpponents);
@@ -162,6 +180,12 @@ function runSimulation({
     const currentHero7 = new Array(7);
     const currentOpp7 = new Array(7);
     const oppScores = new Array(totalOpponents);
+
+    // Only as many cards as one deal uses are shuffled into place (a partial Fisher-Yates:
+    // each position draws uniformly from the cards not dealt yet, exactly like a full shuffle)
+    let cardsDealt = (5 - communityCards.length) + (burnCards ? 5 - Math.max(communityCards.length, 2) : 0);
+    oppCardsClean.forEach(opp => { cardsDealt += 2 - opp.length; });
+    cardsDealt = Math.min(cardsDealt, baseRemainingDeck.length);
 
     // Fill initial known community cards
     for (let i = 0; i < communityCards.length; i++) {
@@ -178,8 +202,12 @@ function runSimulation({
             deckBuffer[i] = baseRemainingDeck[i];
         }
 
-        // Shuffle remaining deck
-        secureShuffle(deckBuffer);
+        for (let i = 0; i < cardsDealt; i++) {
+            const j = i + secureRandomInt(deckBuffer.length - i);
+            const tmp = deckBuffer[i];
+            deckBuffer[i] = deckBuffer[j];
+            deckBuffer[j] = tmp;
+        }
         let deckIndex = 0;
 
         // Deal unknown opponent cards
@@ -251,10 +279,20 @@ function runSimulation({
     return buildResults(stats, iterations, false);
 }
 
+/** n choose k for the small k used here. */
+function nChooseK(n, k) {
+    if (k < 0 || k > n) return 0;
+    let r = 1;
+    for (let i = 0; i < k; i++) r = r * (n - i) / (i + 1);
+    return Math.round(r);
+}
+
 /**
- * Checks if exact combinatorial enumeration is possible (and cheap: at most ~46k showdowns).
- *  - All opponents known, 2 or fewer board cards to come (flop: C(45,2)=990 runouts, turn: 44, river: 1)
- *  - Heads-up vs one fully unknown hand, 1 or 0 cards to come (turn: 46 x 990, river: 990)
+ * Checks if exact combinatorial enumeration is possible and cheap (at most MAX_EXACT_SHOWDOWNS,
+ * about half a second). Only on the flop, turn or river (2 or fewer board cards to come):
+ *  - All opponents known (flop: C(45,2) = 990 runouts, turn: 44, river: 1)
+ *  - Heads-up, opponent's hand fully or partly unknown: every runout x every holding
+ *    (flop vs random hand: 1,081 x 990 = 1,070,190; turn: 46 x 990; river: 990)
  */
 function canExactEnumerate(communityCards, oppCardsClean, totalOpponents) {
     const toCome = 5 - communityCards.length;
@@ -262,9 +300,11 @@ function canExactEnumerate(communityCards, oppCardsClean, totalOpponents) {
 
     const allOpponentsKnown = oppCardsClean.length > 0 && oppCardsClean.every(opp => opp.length === 2);
     if (allOpponentsKnown) return true;
+    if (totalOpponents !== 1) return false;
 
-    const headsUpUnknown = totalOpponents === 1 && oppCardsClean[0].length === 0;
-    return headsUpUnknown && toCome <= 1;
+    const known = oppCardsClean[0].length;
+    const unseen = 52 - 2 - communityCards.length - known;
+    return nChooseK(unseen, toCome) * nChooseK(unseen - toCome, 2 - known) <= MAX_EXACT_SHOWDOWNS;
 }
 
 /**
@@ -285,6 +325,7 @@ function boardCompletions(deck, k) {
 
 /**
  * Exact combinatorial enumeration of every remaining runout (see canExactEnumerate).
+ * @param {Function} [onProgress] - (fraction 0..1), reported every ~10% of the runouts
  */
 function runExactEnumeration({
     heroCards,
@@ -292,26 +333,43 @@ function runExactEnumeration({
     totalOpponents,
     communityCards,
     baseRemainingDeck
-}) {
+}, onProgress) {
     const stats = createStats(totalOpponents);
     let totalCombinations = 0;
-    const headsUpUnknown = totalOpponents === 1 && oppCardsClean[0].length === 0;
+    // Heads-up with the opponent's hand (partly) unknown: enumerate the holdings too
+    const headsUpOpen = totalOpponents === 1 && oppCardsClean[0].length < 2;
+    const oppKnown = headsUpOpen ? oppCardsClean[0] : [];
+    const oppScores = [0];
 
-    for (const runout of boardCompletions(baseRemainingDeck, 5 - communityCards.length)) {
+    const runouts = boardCompletions(baseRemainingDeck, 5 - communityCards.length);
+    const reportEvery = Math.max(1, Math.ceil(runouts.length / 10));
+
+    runouts.forEach((runout, r) => {
         const fullBoard = [...communityCards, ...runout];
         const heroEval = evaluateHand([...heroCards, ...fullBoard]);
 
-        if (headsUpUnknown) {
-            // Every 2-card holding the opponent can have with this runout
+        if (headsUpOpen) {
+            // Every holding the opponent can have with this runout
             const rest = baseRemainingDeck.filter(c => !runout.includes(c));
             const opp7 = [0, 0, ...fullBoard];
             let combos = 0;
-            for (let i = 0; i < rest.length; i++) {
-                for (let j = i + 1; j < rest.length; j++) {
-                    opp7[0] = rest[i];
-                    opp7[1] = rest[j];
-                    settleShowdown(heroEval.score, [evaluateHand(opp7).score], stats);
+            if (oppKnown.length === 1) {
+                opp7[0] = oppKnown[0];
+                for (let i = 0; i < rest.length; i++) {
+                    opp7[1] = rest[i];
+                    oppScores[0] = evaluateHand(opp7).score;
+                    settleShowdown(heroEval.score, oppScores, stats);
                     combos++;
+                }
+            } else {
+                for (let i = 0; i < rest.length; i++) {
+                    for (let j = i + 1; j < rest.length; j++) {
+                        opp7[0] = rest[i];
+                        opp7[1] = rest[j];
+                        oppScores[0] = evaluateHand(opp7).score;
+                        settleShowdown(heroEval.score, oppScores, stats);
+                        combos++;
+                    }
                 }
             }
             stats.heroHandCounts[heroEval.category] += combos;
@@ -322,7 +380,11 @@ function runExactEnumeration({
             stats.heroHandCounts[heroEval.category]++;
             totalCombinations++;
         }
-    }
+
+        if (onProgress && (r + 1) % reportEvery === 0 && r + 1 < runouts.length) {
+            onProgress((r + 1) / runouts.length);
+        }
+    });
 
     return buildResults(stats, totalCombinations, true);
 }
