@@ -46,8 +46,8 @@ try {
 
     await testPageScenarios(b, `${base}/test/index.html`);
 
-    // index.html loads an optional script from outside this repo (../assets/toolkit/tool.js): a known 404
-    const unexpected = b.consoleErrors.filter(t => !/toolkit\/tool\.js/.test(t));
+    // index.html loads optional scripts from outside this repo (../assets/toolkit/*.js): known 404s
+    const unexpected = b.consoleErrors.filter(t => !/toolkit\/(tool|theme)\.js/.test(t));
     b.check(unexpected.length === 0, 'No JavaScript errors in the console', unexpected.slice(0, 5));
 
     console.log(`\n${b.failures === 0 ? 'ALL UI CHECKS PASSED' : `${b.failures} UI CHECK(S) FAILED`}`);

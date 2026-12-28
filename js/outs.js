@@ -227,9 +227,11 @@ function calculateOutsAndDraws(heroCardIds, boardCardIds, knownOpponentCards = [
         if (nextEval.category <= currentEval.category) continue;
 
         const nextBoard = [...boardCardIds, cardId];
-        // Going from high card to one pair counts only for top pair (the overcard outs);
-        // pairing a hole card below the board's top card rarely wins and is not an out
-        if (nextEval.category === 2 && rankOf(cardId) < Math.max(...nextBoard.map(rankOf))) continue;
+        // Pairing a hole card counts only for top pair (the overcard outs); pairing one below
+        // the board's top card rarely wins and is not an out. On a paired board the same weak
+        // pair reads as two pair (6-5 on 7-7-2, a 6 comes), so it is excluded there too.
+        const isFirstPair = nextEval.category === 2 || (nextEval.category === 3 && !heroHasPair);
+        if (isFirstPair && rankOf(cardId) < Math.max(...nextBoard.map(rankOf))) continue;
 
         const boardStrength = partialStrength(nextBoard);
         const nextLead = heroLeadOverBoard(nextEval, boardStrength, nextBoard.length);

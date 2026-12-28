@@ -264,4 +264,62 @@ export async function appScenarios(b, mode) {
     await waitFor(`!document.getElementById('hero-0').classList.contains('has-card')`);
     s = await evaluate(snapshot);
     check(s.slots.every(v => !v) && s.equity === '-%', 'Empty hash: table cleared', s);
+
+    // 12. Theme: built-in toggle (the site toolkit is not served here) works and is remembered
+    await load('');
+    const theme = `document.documentElement.dataset.theme + '|' + ${text('themeToggle')}`;
+    check(await evaluate(theme) === 'dark|Theme: dark', 'Theme: dark by default', await evaluate(theme));
+    await click('#themeToggle');
+    await load('');
+    check(await evaluate(theme) === 'light|Theme: light', 'Theme: light is remembered after a reload', await evaluate(theme));
+    await click('#themeToggle');
+
+    // 13. Reload: Firefox restores form controls, which must not disagree with the table
+    await evaluate(`(() => { const p = document.getElementById('numPlayers'); p.value = '2'; p.dispatchEvent(new Event('change'));
+        document.getElementById('burnCards').click(); window.__old = true; setTimeout(() => location.reload(), 0); return true; })()`);
+    await sleep(300);
+    await waitFor(`!window.__old && document.readyState === 'complete' && document.querySelectorAll('.opponent-card-box').length > 0`);
+    const controls = await evaluate(`[Number(document.getElementById('numPlayers').value) - 1, document.querySelectorAll('.opponent-card-box').length, document.getElementById('burnCards').checked]`);
+    check(controls[0] === controls[1] && controls[2] === true, 'Reload: player count matches the seats, burn cards back to default', controls);
+
+    // 14. Pocket pair wording
+    await load('#hero=6s,6h&p=2');
+    await waitFor(idle);
+    check(await evaluate(text('heroHandDesc')) === 'Hole Cards: Pocket Sixes', 'Pocket pair: "Pocket Sixes"', await evaluate(text('heroHandDesc')));
+
+    // 15. A hash change closes an open picker, so its outdated card list cannot deal a duplicate
+    await click('#flop-0');
+    await click('.suit-btn[data-suit="1"]');
+    await evaluate(`location.hash = '#hero=Qh,Qd&p=12'; true`);
+    await waitFor(`${text('heroHandDesc')}.includes('Queens')`);
+    check(await evaluate(`!document.getElementById('cardPickerModal').classList.contains('open')`), 'Hash change: open picker is closed');
+    check((await evaluate(text('toastNotification'))).includes('p=12'), 'Link with 12 players: reported to the user', await evaluate(text('toastNotification')));
+
+    // 16. Toasts: an earlier message must not hide a later one
+    await evaluate(`showToast('one', 300); showToast('two', 5000); true`);
+    await sleep(600);
+    check(await evaluate(`document.getElementById('toastNotification').classList.contains('show')`), 'Toast: second message outlives the first one');
+
+    // 17. Copy: success is only claimed when the copy worked
+    await evaluate(`Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }); document.execCommand = () => false; true`);
+    await click('#shareBtn');
+    await click('#copyShareBtn');
+    check((await evaluate(text('toastNotification'))).includes('Could not copy'), 'Share: a failed copy is reported as failed', await evaluate(text('toastNotification')));
+    await click('#closeShareModalBtn');
+
+    // 18. Keyboard: slots open with Enter, focus moves into the picker and back; closed dialogs cannot take focus
+    await load('');
+    check(await evaluate(`(() => { const b = document.getElementById('clearSlotBtn'); b.focus(); return document.activeElement !== b; })()`), 'Keyboard: closed dialog is not focusable');
+    await evaluate(`document.getElementById('hero-0').focus(); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); true`);
+    check(await evaluate(`document.getElementById('cardPickerModal').classList.contains('open') && document.activeElement.classList.contains('picker-modal')`),
+        'Keyboard: Enter on a slot opens the picker and focuses it');
+    await evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); true`);
+    check(await evaluate(`document.activeElement.id`) === 'hero-0', 'Keyboard: focus returns to the slot', await evaluate(`document.activeElement.id`));
+
+    // 19. Phone width: nothing sticks out sideways
+    const context = (await send('browsingContext.getTree', {})).contexts[0].context;
+    await send('browsingContext.setViewport', { context, viewport: { width: 360, height: 740 } });
+    const widths = await evaluate(`[document.documentElement.scrollWidth, document.documentElement.clientWidth]`);
+    check(widths[0] <= widths[1], 'Layout: no sideways scrolling at 360px', widths);
+    await send('browsingContext.setViewport', { context, viewport: null });
 }

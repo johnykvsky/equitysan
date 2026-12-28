@@ -101,7 +101,7 @@ function createResultsPanel() {
         const c2 = getCard(heroCards[1]);
         const isPair = c1.rankValue === c2.rankValue;
         const isSuited = c1.suitId === c2.suitId;
-        let desc = isPair ? `Pocket ${c1.rankName}s` : `${c1.rankSymbol}-${c2.rankSymbol}`;
+        let desc = isPair ? `Pocket ${RANK_NAMES_PLURAL[c1.rankValue]}` : `${c1.rankSymbol}-${c2.rankSymbol}`;
         if (isSuited) desc += ' Suited';
         else if (!isPair) desc += ' Offsuit';
         return `Hole Cards: ${desc}`;

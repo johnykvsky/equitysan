@@ -196,7 +196,7 @@
 
         const junk = parseShareHash('#hero=Zz,Kd&p=42&pot=abc&call=-5');
         suite.assertEqual(junk.heroCards[0], null, 'Unreadable card code is dropped');
-        suite.assertEqual(junk.rejected.join(), 'Zz', 'Unreadable card code is reported');
+        suite.assertEqual(junk.rejected.join(), 'p=42,Zz,pot=abc,call=-5', 'Unreadable card code and settings are reported');
         suite.assertEqual(junk.numPlayers, 6, 'Out-of-range player count falls back to 6');
         suite.assertEqual(junk.pot + '|' + junk.call, '|', 'Non-numeric or negative pot/call are ignored');
 
@@ -332,6 +332,20 @@
         suite.assertEqual(slots.getSlotCard(t, 'opp-7-0'), null, 'getSlotCard returns null for a missing seat');
         suite.assertEqual([...slots.usedCardIds(t)].length, 3, 'usedCardIds lists every card at the table');
         suite.assert(!slots.usedCardIds(t, 'turn-0').has(id('Kd')), 'usedCardIds can ignore the slot being edited');
+
+        suite.section('Share Links: Everything Ignored Is Reported');
+        const rejectedIn = (hash) => parseShareHash(hash).rejected.join(' ');
+        suite.assertEqual(rejectedIn('#hero=As,Kd&p=12'), 'p=12', 'Player count out of range is reported');
+        suite.assertEqual(rejectedIn('#hero=As,Kd&p=abc'), 'p=abc', 'Unreadable player count is reported');
+        suite.assertEqual(rejectedIn('#hero=As,Kd,Qc'), 'Qc', 'Third hole card is reported');
+        suite.assertEqual(rejectedIn('#hero=As,Kd&board=2c,3c,4c,5d,6d,7d'), '7d', 'Sixth board card is reported');
+        suite.assertEqual(rejectedIn('#hero=As,Kd&opp0=Qh,Qc,Qd'), 'Qd', 'Third opponent card is reported');
+        suite.assertEqual(rejectedIn('#hero=As,Kd&pot=1,000&call=$25'), 'pot=1,000 call=$25', 'Unreadable amounts are reported');
+        suite.assertEqual(rejectedIn('#hero=As,Kd&pot=0x10&call=-5'), 'pot=0x10 call=-5', 'Hex and negative amounts are reported');
+        suite.assertEqual(rejectedIn('#hero=As,Kd&ex=foo'), 'ex=foo', 'Unknown street to exclude is reported');
+        suite.assertEqual(rejectedIn('#hero=9xs,5foos'), '9xs 5foos', 'Card codes with extra characters are not guessed');
+        suite.assertEqual(rejectedIn('#hero=As,&board=Ts,,&p=10&pot=12.50&call=.5&ex=river'), '', 'A valid link reports nothing');
+        suite.assertEqual(parseShareHash('#pot=12.50').pot, '12.50', 'Decimal amount is kept');
 
         suite.section('App Version');
         const { APP_VERSION } = require('../js/version');

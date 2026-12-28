@@ -350,6 +350,7 @@ body {
 
 .button-group {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 10px;
 }
@@ -969,13 +970,16 @@ body {
     z-index: 1000;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.2s ease;
+    visibility: hidden; /* keeps closed dialogs out of the Tab order */
+    transition: opacity 0.2s ease, visibility 0s 0.2s;
     padding: 16px;
     box-sizing: border-box;
 }
 
 .modal-overlay.open {
     opacity: 1;
+    visibility: visible;
+    transition: opacity 0.2s ease;
     pointer-events: auto;
 }
 
@@ -993,6 +997,10 @@ body {
     transform: translateY(10px);
     transition: transform 0.2s ease;
     box-sizing: border-box;
+}
+
+.picker-modal:focus {
+    outline: none; /* focused by script only, to move the keyboard into the dialog */
 }
 
 .modal-overlay.open .picker-modal {

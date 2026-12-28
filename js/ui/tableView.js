@@ -87,10 +87,17 @@ const TableView = (() => {
         });
     }
 
-    /** Calls onSlotClick(slotId) when any card slot on the page is clicked. */
+    /** Calls onSlotClick(slotId) when any card slot on the page is clicked, or activated with Enter / Space. */
     function bindSlotClicks(onSlotClick) {
         document.querySelectorAll('.card-slot').forEach(slot => {
+            slot.tabIndex = 0;
+            slot.setAttribute('role', 'button');
             slot.onclick = () => onSlotClick(slot.dataset.slot);
+            slot.onkeydown = (e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault(); // no page scroll, no click on the button focused next
+                onSlotClick(slot.dataset.slot);
+            };
         });
     }
 

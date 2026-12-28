@@ -15,7 +15,10 @@ function createShareDialog({ getShareUrl }) {
         cancelBtn: document.getElementById('cancelShareBtn')
     };
 
+    let resetTimer = null;
+
     function resetCopyButton() {
+        clearTimeout(resetTimer);
         if (!el.copyBtn) return;
         el.copyBtn.replaceChildren(renderTemplateFragment('tpl-copy-idle'));
     }
@@ -43,7 +46,8 @@ function createShareDialog({ getShareUrl }) {
         const performSuccess = () => {
             if (el.copyBtn) {
                 el.copyBtn.replaceChildren(renderTemplateFragment('tpl-copy-done'));
-                setTimeout(resetCopyButton, 2500);
+                clearTimeout(resetTimer);
+                resetTimer = setTimeout(resetCopyButton, 2500);
             }
             showToast('✅ Hand link copied to clipboard!');
         };
@@ -51,15 +55,15 @@ function createShareDialog({ getShareUrl }) {
         const copyFromInput = () => {
             if (el.urlInput) {
                 el.urlInput.select();
-                document.execCommand('copy');
-                performSuccess();
+                if (document.execCommand('copy')) performSuccess();
+                else showToast('⚠️ Could not copy. The link is selected: press Ctrl+C / ⌘C', 6000);
             } else {
                 prompt('Copy this link:', url);
             }
         };
 
         if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(url).then(performSuccess).catch(copyFromInput);
+            navigator.clipboard.writeText(url).then(performSuccess, copyFromInput);
         } else {
             copyFromInput();
         }

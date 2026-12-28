@@ -220,6 +220,12 @@
             const expRiver = boardSize === 3 ? (1 - ((n - k) / n) * ((n - 1 - k) / (n - 1))) * 100 : (k / n) * 100;
             if (Math.abs(res.riverProb - expRiver) > 1e-9) badProb++;
         }
+        const outsOf = (h, b) => calculateOutsAndDraws(parseHand(h), parseHand(b)).outsCount;
+        suite.assertEqual(outsOf(['6s', '5h'], ['7c', '7d', '2s']), 0, 'Paired board: pairing a low hole card is not an out (6-5 on 7-7-2)');
+        suite.assertEqual(outsOf(['As', '5h'], ['7c', '7d', '2s']), 3, 'Paired board: only the overcard pairs count (A-5 on 7-7-2)');
+        suite.assertEqual(outsOf(['As', 'Kh'], ['7c', '7d', '2s']), 6, 'Paired board: both overcards count (A-K on 7-7-2)');
+        suite.assertEqual(outsOf(['7s', '6h'], ['7c', 'Kd', '2s']), 5, 'Hero already paired: two pair and trips still count (7-6 on 7-K-2)');
+
         suite.assertEqual(badOut, 0, `Every out strictly improves Hero's hand (${spots} random spots)`);
         suite.assertEqual(badCount, 0, 'Outs list has no duplicates and matches outsCount');
         suite.assertEqual(badProb, 0, 'Hit probabilities match closed-form hypergeometric formulas');

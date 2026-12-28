@@ -105,8 +105,7 @@ function parseCard(str) {
     else if (rankStr === 'J') rankVal = 11;
     else if (rankStr === '10') rankVal = 10;
     else {
-        const num = parseInt(rankStr, 10);
-        if (num >= 2 && num <= 9) rankVal = num;
+        if (/^[2-9]$/.test(rankStr)) rankVal = Number(rankStr);
     }
     if (rankVal === -1) return null;
 

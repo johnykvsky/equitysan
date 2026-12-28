@@ -184,6 +184,7 @@
 
     // Replaces the whole table with the state in the URL hash (missing parts take defaults)
     function importStateFromUrl() {
+        picker.close(); // an open picker belongs to the old table (seat, cards in use)
         const parsed = parseShareHash(window.location.hash);
 
         state.numPlayers = parsed.numPlayers;
@@ -199,7 +200,7 @@
         updateOpponentsCount();
 
         if (parsed.rejected.length > 0) {
-            showToast(`⚠️ Ignored invalid, duplicate or extra-seat cards in link: ${parsed.rejected.join(', ')}`);
+            showToast(`⚠️ Ignored in link (invalid, duplicate or extra): ${parsed.rejected.join(' · ')}`, 6000);
         }
 
         if (state.heroCards[0] !== null && state.heroCards[1] !== null) {
@@ -235,6 +236,11 @@
 
     function init() {
         if (dom.appVersion) dom.appVersion.textContent = `v${APP_VERSION}`;
+
+        // Browsers may restore form controls on reload; the table always starts from its defaults
+        dom.numPlayersSelect.value = String(state.numPlayers);
+        dom.burnCardsCheck.checked = state.burnCards;
+        initThemeFallback();
 
         sim = createSimController({
             onJobResult: handleJobResult,

@@ -11,6 +11,7 @@
 function createCardPicker({ getUsedCards, onPick, onClear }) {
     const el = {
         modal: document.getElementById('cardPickerModal'),
+        dialog: document.querySelector('#cardPickerModal .picker-modal'),
         title: document.getElementById('pickerModalTitle'),
         closeBtn: document.getElementById('closePickerBtn'),
         cancelBtn: document.getElementById('cancelPickerBtn'),
@@ -33,11 +34,15 @@ function createCardPicker({ getUsedCards, onPick, onClear }) {
         renderRanks();
 
         el.modal.classList.add('open');
+        el.dialog.focus({ preventScroll: true }); // keyboard users continue inside the dialog
     }
 
     function close() {
+        if (!isOpen()) return;
         el.modal.classList.remove('open');
         TableView.highlightSlot(null);
+        const slotEl = document.getElementById(activeSlot);
+        if (slotEl) slotEl.focus({ preventScroll: true });
         activeSlot = null;
         activeSuit = null;
     }

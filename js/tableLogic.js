@@ -185,8 +185,9 @@ function buildShareHash({ heroCards, boardCards, opponentCards, numPlayers, excl
 
 /**
  * Parses a share-link hash into a complete table state. Anything missing takes its
- * default, so applying the result replaces the whole table. Unreadable cards and cards
- * that already appeared earlier in the link are dropped and listed in `rejected`.
+ * default, so applying the result replaces the whole table. Whatever cannot be used is
+ * listed in `rejected`: cards that are unreadable, repeated or beyond the places available
+ * (as their code), and unusable settings (as "key=value").
  */
 function parseShareHash(hash) {
     const params = new URLSearchParams((hash || '').replace(/^#/, ''));
@@ -204,36 +205,31 @@ function parseShareHash(hash) {
         return card.id;
     };
 
-    let numPlayers = DEFAULT_NUM_PLAYERS;
-    if (params.has('p')) {
-        const p = Number(params.get('p'));
-        if (Number.isInteger(p) && p >= 2 && p <= 10) numPlayers = p;
-    }
+    // The first `count` cards of a list; any further cards are rejected
+    const takeCards = (key, count) => {
+        const codes = params.has(key) ? params.get(key).split(',') : [];
+        const cards = Array.from({ length: count }, (_, i) => take(codes[i]));
+        rejected.push(...codes.slice(count).filter(code => code !== ''));
+        return cards;
+    };
 
-    const heroCards = [null, null];
-    if (params.has('hero')) {
-        const codes = params.get('hero').split(',');
-        heroCards[0] = take(codes[0]);
-        heroCards[1] = take(codes[1]);
-    }
+    // Value of a setting if `isValid`, otherwise null; an unusable non-empty value is rejected
+    const setting = (key, isValid) => {
+        const raw = (params.get(key) || '').trim();
+        if (raw === '') return null;
+        if (isValid(raw)) return raw;
+        rejected.push(`${key}=${raw}`);
+        return null;
+    };
 
-    const boardCards = emptyBoard();
-    if (params.has('board')) {
-        const codes = params.get('board').split(',');
-        boardCards.flop = [take(codes[0]), take(codes[1]), take(codes[2])];
-        boardCards.turn = [take(codes[3])];
-        boardCards.river = [take(codes[4])];
-    }
+    const players = setting('p', raw => /^\d+$/.test(raw) && Number(raw) >= 2 && Number(raw) <= 10);
+    const numPlayers = players === null ? DEFAULT_NUM_PLAYERS : Number(players);
 
+    const heroCards = takeCards('hero', 2);
+    const board = takeCards('board', 5);
+    const boardCards = { flop: board.slice(0, 3), turn: [board[3]], river: [board[4]] };
     const opponentCards = [];
-    for (let i = 0; i < numPlayers - 1; i++) {
-        if (params.has(`opp${i}`)) {
-            const codes = params.get(`opp${i}`).split(',');
-            opponentCards.push([take(codes[0]), take(codes[1])]);
-        } else {
-            opponentCards.push([null, null]);
-        }
-    }
+    for (let i = 0; i < numPlayers - 1; i++) opponentCards.push(takeCards(`opp${i}`, 2));
 
     // Cards for seats the table does not have are reported, not silently dropped
     for (const [key, value] of params) {
@@ -244,15 +240,11 @@ function parseShareHash(hash) {
     }
 
     const exclusions = emptyExclusions();
-    const ex = params.get('ex');
-    if (BOARD_STREETS.includes(ex)) exclusions[ex] = true;
+    const ex = setting('ex', raw => BOARD_STREETS.includes(raw));
+    if (ex) exclusions[ex] = true;
 
-    const amount = (key) => {
-        if (!params.has(key)) return '';
-        const raw = params.get(key).trim();
-        const n = Number(raw);
-        return raw !== '' && Number.isFinite(n) && n >= 0 ? raw : '';
-    };
+    // Only what a number input accepts, so the amount is never silently blanked there
+    const amount = (key) => setting(key, raw => /^(\d+(\.\d+)?|\.\d+)(e[+-]?\d+)?$/i.test(raw) && Number.isFinite(Number(raw))) || '';
 
     return { numPlayers, heroCards, boardCards, opponentCards, exclusions: normalizeExclusions(exclusions), pot: amount('pot'), call: amount('call'), rejected };
 }

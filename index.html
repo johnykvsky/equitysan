@@ -20,6 +20,15 @@
     <meta name="twitter:title" content="Equitysan — Texas Hold'em Poker Odds">
     <meta name="twitter:description" content="Real-time Texas Hold'em equity calculator with exact combinatorial math, draws &amp; outs detection, authentic card burning, and pot odds advisor.">
 
+    <!-- Dark by default; theme.js then applies the saved theme before the first paint -->
+    <script>
+        try {
+            if (!localStorage.getItem('tool-theme')) {
+                localStorage.setItem('tool-theme', 'dark');
+            }
+        } catch (e) {}
+    </script>
+    <script src="../assets/toolkit/theme.js"></script>
     <link rel="stylesheet" href="../assets/toolkit/tool.css">
     <link rel="stylesheet" href="css/style.css">
 </head>
@@ -38,7 +47,7 @@
         </div>
         <div class="topbar-actions">
             <span id="appVersion" class="app-version" title="Equitysan version"></span>
-            <button id="themeToggle" class="theme-toggle" type="button" aria-pressed="true">Light</button>
+            <button id="themeToggle" class="theme-toggle" type="button">Theme</button>
         </div>
     </header>
 
@@ -49,7 +58,7 @@
         <div class="controls-bar">
             <div class="control-group">
                 <label for="numPlayers">Players:</label>
-                <select id="numPlayers">
+                <select id="numPlayers" autocomplete="off">
                     <option value="2">2 Players (Heads Up)</option>
                     <option value="3">3 Players</option>
                     <option value="4">4 Players</option>
@@ -72,7 +81,7 @@
 
             <div class="control-group">
                 <label class="checkbox-label" title="Burn 1 card before Flop, Turn, and River">
-                    <input type="checkbox" id="burnCards" checked>
+                    <input type="checkbox" id="burnCards" autocomplete="off" checked>
                     <span>Burn Cards (Default)</span>
                 </label>
             </div>
@@ -360,10 +369,10 @@
 
     <!-- Share Hand Modal -->
     <div class="modal-overlay" id="shareModal">
-        <div class="picker-modal picker-modal--share">
+        <div class="picker-modal picker-modal--share" role="dialog" aria-label="Share hand">
             <div class="picker-header">
                 <div class="picker-title">📋 Share Hand Scenario</div>
-                <button class="picker-close-btn" id="closeShareModalBtn">&times;</button>
+                <button class="picker-close-btn" id="closeShareModalBtn" aria-label="Close">&times;</button>
             </div>
             <div class="picker-body picker-body--spaced">
                 <p class="share-hint">
@@ -383,10 +392,10 @@
 
     <!-- Two-Step Visual Card Picker Modal -->
     <div class="modal-overlay" id="cardPickerModal">
-        <div class="picker-modal">
+        <div class="picker-modal" role="dialog" aria-labelledby="pickerModalTitle" tabindex="-1">
             <div class="picker-header">
                 <div class="picker-title" id="pickerModalTitle">Select Card</div>
-                <button class="picker-close-btn" id="closePickerBtn">&times;</button>
+                <button class="picker-close-btn" id="closePickerBtn" aria-label="Close">&times;</button>
             </div>
 
             <div class="picker-body">
@@ -542,13 +551,6 @@
     </template>
 
     <!-- Scripts -->
-    <script>
-        try {
-            if (!localStorage.getItem('tool-theme')) {
-                localStorage.setItem('tool-theme', 'dark');
-            }
-        } catch (e) {}
-    </script>
     <script src="../assets/toolkit/tool.js"></script>
     <script src="js/version.js"></script>
     <script src="js/cards.js"></script>
@@ -561,6 +563,7 @@
     <script src="js/simController.js"></script>
     <script src="js/ui/templates.js"></script>
     <script src="js/ui/toast.js"></script>
+    <script src="js/ui/theme.js"></script>
     <script src="js/ui/tableView.js"></script>
     <script src="js/ui/cardPicker.js"></script>
     <script src="js/ui/resultsPanel.js"></script>
