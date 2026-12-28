@@ -4,6 +4,8 @@
 
 **Current version: 0.1.4** (shown in the page header).
 
+![Equitysan on the turn: A♠ K♠ with a nut flush draw against pocket queens and two random hands, showing equity, street-by-street odds, outs and pot odds](screenshot.png)
+
 ---
 
 ## 📋 Table of Contents
@@ -202,6 +204,7 @@ Unlike naive calculators (which often suffer from kicker misidentification or ov
 ```
 ├── index.html          # Page layout, poker felt table, modals and <template>s for repeated markup
 ├── README.md           # Documentation & mathematical background
+├── screenshot.png      # App screenshot used in this README
 ├── css/
 │   └── style.css       # Poker table styling, responsive cards, suit colors, utility classes
 ├── js/
